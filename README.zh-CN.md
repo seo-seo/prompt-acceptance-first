@@ -1,7 +1,6 @@
 # prompt-acceptance-first
 
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
-[![Docs: CC BY 4.0](https://img.shields.io/badge/docs-CC%20BY%204.0-green)](LICENSE-DOCS)
 [![Tests: local 36 passed](https://img.shields.io/badge/tests-local%2036%20passed-brightgreen)](tests/selftest.py)
 
 > 把提示词验收从「感觉更好」变成**可失败的验收条件**、一套**证据分级**口径，
@@ -64,8 +63,7 @@ prompt-acceptance-first/
 ├── examples/assertions.json    # 两组断言示例
 ├── THIRD-PARTY/                # 上游许可署名
 ├── NOTICE                      # 非背书 + 商标 + 署名声明
-├── LICENSE                     # 代码许可（Apache-2.0，草案）
-└── LICENSE-DOCS                # 文档许可（CC BY 4.0，草案）
+└── LICENSE                     # Apache-2.0（代码、脚本、demo、规则、清单、软件随附文档）
 ```
 
 文档站的长文留在站点侧承接搜索；仓库只放规则、引擎、门禁脚本、最小 demo
@@ -99,11 +97,13 @@ python3 tests/selftest.py
 - [贡献指南](./CONTRIBUTING.md)
 - [安全策略](./SECURITY.md)
 
-## 许可（草案，待最终签字）
+## 许可
 
-- **代码**（`demo/`、`tests/`）：Apache License 2.0 —— 见 [`LICENSE`](LICENSE)。
-- **方法论文本与清单**：CC BY 4.0 —— 见 [`LICENSE-DOCS`](LICENSE-DOCS)。
-- **完整评测集、付费技能包、企业授权包与内部案例**：闭源，不包含在本仓库。
+本仓全部内容——代码、脚本、`demo` 应用、JSON/YAML 规则、清单及软件随附文档——
+均按 **Apache License 2.0** 授权，见 [`LICENSE`](LICENSE)。
 
-上述许可是待权利人最终确认的草案。第三方署名、非背书声明与商标条款见
-[`NOTICE`](NOTICE)。本次发布不转让「Viviai」名称与 logo 商标权。
+签名评测集、付费技能包与商业/企业授权包**不在本仓**，相关权利全部保留；未来若提供
+商业授权或公开评测集，将以单独条款发布。
+
+第三方署名、非背书声明与商标条款见 [`NOTICE`](NOTICE)。本次发布不转让
+「Viviai」名称与 logo 商标权。

@@ -34,22 +34,19 @@ keywords.
 3. Trademark
 --------------------------------------------------------------------------------
 The "Viviai" name and logo are retained by the rights holder. Publishing this
-code and documentation under the licenses in LICENSE and LICENSE-DOCS does NOT
+code and documentation under the Apache License 2.0 in LICENSE does NOT
 transfer any trademark, service mark, or brand identity. Third parties may not
 use the Viviai name or logo in a way that implies official affiliation or
 endorsement.
 
 --------------------------------------------------------------------------------
-4. License layering (DRAFT — pending final rights-holder confirmation)
+4. License
 --------------------------------------------------------------------------------
-    Code (demo application, assertion engine, test/self-check scripts):
-        Apache License 2.0 — see LICENSE.
-    Methodology text, checklists, explanatory documents:
-        CC BY 4.0 — see LICENSE-DOCS.
-    Full evaluation sets, paid skill packs, enterprise authorization packages,
-    internal case studies, and cost-model details:
-        Proprietary. NOT included in this repository and not licensed here.
+All code, scripts, the demo application, JSON/YAML rules, checklists, and
+accompanying software documentation in this repository are licensed under the
+Apache License 2.0 — see LICENSE.
 
-The license grants above are drafts awaiting final sign-off. They must not be
-represented as a finalized commercial license until confirmation is recorded
-in the repository.
+Signed evaluation sets, paid skill packs, and commercial/enterprise
+authorization packages are NOT included in this repository; all rights in them
+are reserved. Any future commercial license or published evaluation set will be
+released under separate terms.

@@ -1,7 +1,6 @@
 # prompt-acceptance-first
 
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
-[![Docs: CC BY 4.0](https://img.shields.io/badge/docs-CC%20BY%204.0-green)](LICENSE-DOCS)
 [![Tests: local 36 passed](https://img.shields.io/badge/tests-local%2036%20passed-brightgreen)](tests/selftest.py)
 [![Release: v0.1](https://img.shields.io/badge/release-v0.1-orange)](#)
 
@@ -75,8 +74,7 @@ prompt-acceptance-first/
 ├── examples/assertions.json    # two sample assertion sets
 ├── THIRD-PARTY/                # upstream license attribution
 ├── NOTICE                      # non-endorsement + trademark + attribution
-├── LICENSE                     # code license (Apache-2.0, draft)
-└── LICENSE-DOCS                # documentation license (CC BY 4.0, draft)
+└── LICENSE                     # Apache-2.0 (code, scripts, demo, rules, checklists, software docs)
 ```
 
 The long-form articles on the docs site stay on the site to serve search; the
@@ -114,14 +112,17 @@ configure a key.
 - [Contributing guide](./CONTRIBUTING.md)
 - [Security policy](./SECURITY.md)
 
-## License (draft, pending final sign-off)
+## License
 
-- **Code** (`demo/`, `tests/`): Apache License 2.0 — see [`LICENSE`](LICENSE).
-- **Methodology text and checklists**: CC BY 4.0 — see [`LICENSE-DOCS`](LICENSE-DOCS).
-- **Full evaluation sets, paid skill packs, enterprise packages, and internal
-  case studies**: proprietary, not included in this repository.
+Everything in this repository — code, scripts, the `demo` application, JSON/YAML
+rules, checklists, and accompanying software documentation — is licensed under
+the **Apache License 2.0**; see [`LICENSE`](LICENSE).
 
-The license grants above are drafts awaiting final rights-holder confirmation.
+Signed evaluation sets, paid skill packs, and commercial/enterprise authorization
+packages are **not** included in this repository and all rights in them are
+reserved. If a commercial license or a published evaluation set is offered in
+the future, it will be released under separate terms.
+
 See [`NOTICE`](NOTICE) for third-party attribution, the no-endorsement
 statement, and trademark terms. The "Viviai" name and logo are not transferred
 by this release.
