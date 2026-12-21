@@ -1,19 +1,22 @@
 #!/usr/bin/env python3
-"""tests/selftest.py —— 断言引擎 + 无 Key 生成器回归（仓库内自测，36 项）。
+"""tests/selftest.py —— 工作台回归 + 既有硬指标 + v4 新增能力测试（仓库内自测）。
 
-跑法：
-    python3 tests/selftest.py
+跑法：python3 tests/selftest.py
+被测对象：仓库根目录 `demo/index.html`（零依赖单文件）。
+一次性本地 http 服务 + 本机 Chromium（路径可用环境变量 `CHROMIUM` 覆盖）。
+退出码 0 = 全过。
 
-被测对象：仓库根目录 `demo/index.html`（零依赖单文件，可双击打开，也可由本地静态服务器加载）。
-退出码 0 = 全过；非 0 = 存在失败项。
-
-依赖：Playwright for Python + Chromium（本机路径 `/usr/local/bin/chromium`，
-可用环境变量 `CHROMIUM` 覆盖）。仓库本身不捆绑任何构建产物，测试只读取 `demo/`。
+v4 新增覆盖：
+- 模型配置多套保存/切换/删除/刷新持久化；导出不含 Key；Key 不进控制台
+- 路由 mock：200 成功 / 401 / 429 / abort(CORS·网络)；参数越界校验
+- 示例填充、模板变量替换、历史恢复、导入非法 JSON / 合法 JSON
+- 1440/768/390 三宽度无横向溢出；390 控件 ≥44px；抽屉 Esc 关闭 + 焦点归还；明暗 0 报错
 """
 from __future__ import annotations
 
 import functools
 import http.server
+import json
 import os
 import socketserver
 import sys
@@ -24,7 +27,10 @@ from playwright.sync_api import sync_playwright
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 PAGE = REPO_ROOT / "demo" / "index.html"
+ROOT_DIR = REPO_ROOT
+PAGE_URL = "/demo/index.html"
 CHROMIUM = os.environ.get("CHROMIUM", "/usr/local/bin/chromium")
+TEST_KEY = "sk-test-key-abcdef-123456"
 
 PASS, FAILS = 0, []
 
@@ -50,10 +56,10 @@ def main() -> int:
         return 2
 
     srv = socketserver.TCPServer(("127.0.0.1", 0),
-                                 functools.partial(Quiet, directory=str(REPO_ROOT)))
+                                 functools.partial(Quiet, directory=str(ROOT_DIR)))
     port = srv.server_address[1]
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    url = f"http://127.0.0.1:{port}/demo/"
+    url = f"http://127.0.0.1:{port}{PAGE_URL}"
 
     with sync_playwright() as p:
         launch_kwargs = {}
@@ -63,8 +69,13 @@ def main() -> int:
         ctx = br.new_context(viewport={"width": 1440, "height": 1000})
         pg = ctx.new_page()
         errors = []
+        console_msgs = []
         pg.on("pageerror", lambda e: errors.append(f"pageerror:{e}"))
-        pg.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+        # 注：mock 401/429/abort 会让浏览器打印 “Failed to load resource”，
+        # 这是上游网络响应，不是页面 JS 异常；不计入 JS 报错门禁。
+        pg.on("console", lambda m: (console_msgs.append((m.type, m.text)),
+                                    errors.append(m.text) if m.type == "error"
+                                    and not m.text.startswith("Failed to load resource") else None))
         pg.goto(url, wait_until="networkidle")
 
         # ---------- 1. 六分类识别 ----------
@@ -195,7 +206,193 @@ def main() -> int:
               "任务描述" in note_empty and "为空" in summary_empty,
               f"note={note_empty!r} summary={summary_empty!r}")
 
-        # ---------- 7. 移动端 375：溢出 + 触控 ----------
+        # ============================================================
+        # 8. 模型配置闭环（路由 mock，绝不调用真实付费 API）
+        # ============================================================
+        def route_success(route):
+            route.fulfill(status=200, content_type="application/json",
+                          body='{"choices":[{"message":{"content":"测试回答 OK"}}]}')
+
+        pg.route("**/chat/completions**", route_success)
+        pg.click("#btn-settings")
+        pg.wait_for_timeout(100)
+        check("抽屉/打开可见", pg.locator("#settings").is_visible())
+
+        pg.fill("#cfg-name", "测试配置 A")
+        pg.fill("#cfg-base", "https://api.deepseek.com/v1")
+        pg.fill("#cfg-key", TEST_KEY)
+        pg.fill("#cfg-model", "deepseek-chat")
+        pg.fill("#cfg-temp", "0.3")
+        pg.fill("#cfg-maxtok", "1500")
+        pg.click("#cfg-save")
+        pg.wait_for_timeout(100)
+
+        prof = pg.evaluate("() => window.__studioCfg.profiles()")
+        check("配置/保存一条", len(prof) == 1 and prof[0]["name"] == "测试配置 A", str(prof)[:200])
+
+        export_str = pg.evaluate("() => JSON.stringify(window.__studioCfg.exportPayload())")
+        check("导出/不含 Key 字段", '"key"' not in export_str, "")
+        check("导出/不含 Key 明文", TEST_KEY not in export_str, "")
+        check("配置/已连接状态", "已连接" in pg.inner_text("#key-state"), pg.inner_text("#key-state"))
+
+        # 连接测试：mock 200
+        pg.click("#cfg-test")
+        pg.wait_for_timeout(300)
+        check("连接测试/成功提示", "连接成功" in pg.inner_text("#cfg-msg"), pg.inner_text("#cfg-msg"))
+
+        # 刷新后持久化
+        pg.reload(wait_until="networkidle")
+        prof2 = pg.evaluate("() => window.__studioCfg.profiles()")
+        check("配置/刷新后持久化", len(prof2) == 1 and prof2[0]["model"] == "deepseek-chat", str(prof2)[:200])
+        active = pg.evaluate("() => { const p = window.__studioCfg.activeProfile(); return p ? p.name : null; }")
+        check("配置/激活项保留", active == "测试配置 A", str(active))
+
+        # 401 归类
+        pg.unroute("**/chat/completions**")
+        pg.route("**/chat/completions**",
+                 lambda r: r.fulfill(status=401, content_type="application/json",
+                                      body='{"error":{"message":"invalid token"}}'))
+        pg.click("#btn-settings")
+        pg.wait_for_timeout(80)
+        pg.click("#cfg-test")
+        pg.wait_for_timeout(300)
+        check("错误/401 归类 Key", "Key 无效" in pg.inner_text("#cfg-msg"), pg.inner_text("#cfg-msg"))
+
+        # 429 归类
+        pg.unroute("**/chat/completions**")
+        pg.route("**/chat/completions**",
+                 lambda r: r.fulfill(status=429, content_type="application/json",
+                                      body='{"error":{"message":"rate limited"}}'))
+        pg.click("#cfg-test")
+        pg.wait_for_timeout(300)
+        check("错误/429 归类限流", "限流" in pg.inner_text("#cfg-msg"), pg.inner_text("#cfg-msg"))
+
+        # 网络/abort 归类为 CORS·网络
+        pg.unroute("**/chat/completions**")
+        pg.route("**/chat/completions**", lambda r: r.abort("failed"))
+        pg.click("#cfg-test")
+        pg.wait_for_timeout(300)
+        msg_net = pg.inner_text("#cfg-msg")
+        check("错误/abort 归类网络或 CORS", ("CORS" in msg_net or "网络" in msg_net), msg_net)
+
+        # 参数越界校验
+        pg.unroute("**/chat/completions**")
+        pg.fill("#cfg-temp", "9")
+        pg.click("#cfg-save")
+        check("校验/temperature 越界拦截", "temperature" in pg.inner_text("#cfg-msg"), pg.inner_text("#cfg-msg"))
+        pg.fill("#cfg-temp", "0.3")
+
+        # 多套配置：新建 B、切换、删除
+        pg.click("#cfg-profile-new")
+        pg.wait_for_timeout(80)
+        pg.fill("#cfg-name", "测试配置 B")
+        pg.fill("#cfg-base", "https://api.openai.com/v1")
+        pg.fill("#cfg-key", TEST_KEY)
+        pg.fill("#cfg-model", "gpt-4o-mini")
+        pg.click("#cfg-save")
+        pg.wait_for_timeout(100)
+        prof = pg.evaluate("() => window.__studioCfg.profiles()")
+        check("配置/多套保存", len(prof) == 2, str(prof)[:200])
+        pg.select_option("#cfg-profile", prof[1]["id"])
+        pg.wait_for_timeout(80)
+        active = pg.evaluate("() => { const p = window.__studioCfg.activeProfile(); return p ? p.name : null; }")
+        check("配置/切换启用", active == "测试配置 B", str(active))
+        pg.click("#cfg-profile-del")
+        pg.wait_for_timeout(100)
+        prof = pg.evaluate("() => window.__studioCfg.profiles()")
+        check("配置/删除一套", len(prof) == 1, str(prof)[:200])
+        pg.keyboard.press("Escape")
+        pg.wait_for_timeout(80)
+
+        # 安全：Key 不得出现在任何控制台消息
+        check("安全/Key 未进控制台",
+              not any(TEST_KEY in t for _, t in console_msgs), str(console_msgs[:3]))
+
+        # ---------- 9. 示例 / 变量 / 历史 / 导入导出 ----------
+        pg.select_option("#example-select", "support")
+        pg.click("#btn-example")
+        pg.wait_for_timeout(100)
+        check("示例/客服场景填充", "投诉" in pg.input_value("#raw"), pg.input_value("#raw")[:80])
+
+        pg.fill("#raw", "给 {{name}} 写一封 {{city}} 来信")
+        pg.click("#btn-fill-vars")
+        pg.wait_for_timeout(100)
+        check("变量/模态打开", pg.locator("#vars-modal").is_visible())
+        var_inputs = pg.locator("#vars-fields input")
+        check("变量/识别两个占位", var_inputs.count() == 2, str(var_inputs.count()))
+        var_inputs.nth(0).fill("张三")
+        var_inputs.nth(1).fill("上海")
+        pg.click("#vars-apply")
+        pg.wait_for_timeout(100)
+        var_out = pg.inner_text("#vars-out")
+        check("变量/替换结果", "张三" in var_out and "上海" in var_out and "{{name}}" not in var_out, var_out[:120])
+        pg.click("#vars-cancel")
+
+        pg.fill("#raw", "任务甲：写周报")
+        pg.click("#btn-history-save")
+        pg.wait_for_timeout(100)
+        pg.fill("#raw", "任务乙：改文案")
+        pg.locator("[data-restore='0']").first.click()
+        pg.wait_for_timeout(100)
+        check("历史/恢复快照", "任务甲" in pg.input_value("#raw"), pg.input_value("#raw")[:80])
+
+        # 导入非法 JSON
+        pg.set_input_files("#import-file", {"name": "bad.json", "mimeType": "application/json",
+                                            "buffer": b"not-json{"})
+        pg.wait_for_timeout(200)
+        check("导入/非法 JSON 报错", "不是合法 JSON" in pg.inner_text("#accept-summary"),
+              pg.inner_text("#accept-summary")[:80])
+
+        # 导入合法 JSON
+        good = json.dumps({"assertions": [
+            {"type": "must", "param": "结论"},
+            {"type": "length", "param": "1-500"}
+        ]}).encode("utf-8")
+        pg.set_input_files("#import-file", {"name": "good.json", "mimeType": "application/json",
+                                            "buffer": good})
+        pg.wait_for_timeout(200)
+        n_cards = pg.locator(".assert-card").count()
+        check("导入/合法 JSON 入列", n_cards >= 2, str(n_cards))
+
+        # ---------- 10. 三宽度 / 44px / 抽屉 Esc / 主题 ----------
+        for w in (1440, 768, 390):
+            wctx = br.new_context(viewport={"width": w, "height": 900})
+            wp = wctx.new_page()
+            werr = []
+            wp.on("pageerror", lambda e: werr.append(str(e)))
+            wp.goto(url, wait_until="networkidle")
+            ov = wp.evaluate("[document.documentElement.scrollWidth, window.innerWidth]")
+            check(f"宽度/{w} 无横向溢出", ov[0] <= ov[1], str(ov))
+            if w == 390:
+                small = wp.evaluate("""() => {
+                  let n = 0;
+                  document.querySelectorAll('button,select,input,textarea').forEach(e => {
+                    const r = e.getBoundingClientRect();
+                    if (r.width === 0 && r.height === 0) return;
+                    const s = getComputedStyle(e);
+                    if (s.display === 'none' || s.visibility === 'hidden') return;
+                    if (r.height < 44) n++;
+                  });
+                  return n;
+                }""")
+                check("390/控件高度≥44", small == 0, f"偏小 {small} 个")
+            wctx.close()
+
+        # 抽屉 Esc 关闭 + 焦点归还
+        pg.click("#btn-settings")
+        pg.wait_for_timeout(100)
+        pg.keyboard.press("Escape")
+        pg.wait_for_timeout(100)
+        check("抽屉/Esc 关闭", pg.locator("#settings").is_hidden())
+        focused = pg.evaluate("() => document.activeElement && document.activeElement.id")
+        check("抽屉/焦点归还", focused == "btn-settings", str(focused))
+
+        # 暗色主题 0 报错
+        pg.click("#theme-toggle")
+        pg.wait_for_timeout(100)
+        check("主题/暗色无报错", not errors, str(errors[:3]))
+
+        # ---------- 7. 移动端 375：溢出 + 触控（既有项保留） ----------
         mctx = br.new_context(viewport={"width": 375, "height": 812})
         mp = mctx.new_page()
         merr = []

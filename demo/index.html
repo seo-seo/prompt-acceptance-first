@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Prompt Studio · 提示词优化与验收工作台</title>
-<meta name="description" content="本地优先的提示词优化、A/B 实测与可失败验收门禁。Key 仅存浏览器，断言在本地执行。">
+<title>Viviai 提示词工作台 · 提示词优化、A/B 实测与可失败验收门禁</title>
+<meta name="description" content="本地优先的提示词优化、A/B 实测与可失败验收门禁：五要素诊断、六类断言一键生成、PASS/FAIL/UNKNOWN 判定与证据。Key 仅存浏览器，断言在本地执行。">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230A2233'/%3E%3Cpath d='M9 22V10h3v9h6v3z' fill='%235ED3F8'/%3E%3C/svg%3E">
 <style>
 :root,[data-theme="light"]{
@@ -121,7 +121,8 @@ textarea.out{resize:none}
 .src-row{display:flex;flex-wrap:wrap;gap:6px}
 .src-row .btn{min-height:34px;padding:5px 10px;font-size:12.5px}
 .assert-card{border:1px solid var(--line);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:8px;background:var(--bg-soft)}
-.assert-top{display:grid;grid-template-columns:130px 1fr auto;gap:8px;align-items:center}
+.assert-top{grid-template-columns:130px 1fr auto;gap:8px;align-items:center}
+.assert-top{display:grid}
 .assert-del{width:34px;height:34px;border-radius:8px;border:1px solid var(--line);background:transparent;
   color:var(--fail-fg);cursor:pointer;font-size:15px}
 .result{border:1px solid var(--line);border-radius:8px;padding:9px 10px;font-size:13px;display:flex;flex-direction:column;gap:4px}
@@ -147,6 +148,30 @@ textarea.out{resize:none}
 .drawer .note{font-size:12.5px;color:var(--text-2);background:var(--bg-soft);border:1px solid var(--line);
   border-radius:8px;padding:10px 12px}
 .drawer .spacer{flex:1}
+.key-mask{font-size:12px;color:var(--text-2)}
+
+/* 上手引导 */
+.onboard{border:1px solid var(--line);border-radius:10px;background:var(--bg-soft);padding:10px 12px;
+  display:flex;flex-direction:column;gap:6px}
+.onboard-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.onboard-head b{font-size:13px}
+.onboard ol{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--text-2)}
+.onboard li{line-height:1.55}
+
+/* 历史记录 */
+.history-item{display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:8px;
+  padding:8px 10px;font-size:12.5px}
+.history-item .hist-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.history-item .hist-time{color:var(--text-2);font-size:11.5px}
+.history-item .hist-preview{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.draft-meta{font-size:11.5px;color:var(--text-2)}
+
+/* 变量模态 */
+.modal-backdrop{position:fixed;inset:0;background:rgba(5,18,27,.45);z-index:40;display:flex;
+  align-items:center;justify-content:center;padding:16px}
+.modal{width:min(460px,100%);max-height:82vh;overflow-y:auto;background:var(--panel);border:1px solid var(--line);
+  border-radius:12px;padding:18px;display:flex;flex-direction:column;gap:12px;box-shadow:var(--shadow)}
+.modal h3{font-size:15px}
 
 /* 移动底部 tab */
 .mobile-tabs{display:none}
@@ -176,7 +201,7 @@ textarea.out{resize:none}
   .btn,.btn.small,.pill{min-height:44px;display:inline-flex;align-items:center}
   .icon-btn{width:44px;height:44px;min-height:44px}
   .assert-del{width:44px;height:44px;min-height:44px}
-  select,input[type=text],input[type=password],textarea{min-height:44px}
+  select,input[type=text],input[type=password],input[type=number],textarea{min-height:44px}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -197,7 +222,17 @@ textarea.out{resize:none}
 <div id="drawer-backdrop" class="drawer-backdrop" hidden></div>
 <aside id="settings" class="drawer" hidden aria-label="模型设置">
   <h2>连接你自己的模型</h2>
-  <p class="note">Key 只保存在当前浏览器的 localStorage，请求由浏览器直接发往模型厂商，不经过我们的服务器。未配置时，结构诊断、变量提取、断言门禁等本地功能全部可用；AI 优化与 A/B 实测需要 Key。若浏览器报网络/CORS 错误，通常是该厂商不允许浏览器直连，需要后续加一层代理。</p>
+  <p class="note">Key 只保存在当前浏览器的 localStorage，请求由浏览器直接发往模型厂商，不经过我们的服务器，也不会进入导出文件。未配置时，结构诊断、变量提取、断言门禁等本地功能全部可用；AI 优化与 A/B 实测需要 Key。若浏览器报网络/CORS 错误，通常是该厂商不允许浏览器直连，后续可加一层自建代理（方案待批准，本轮不创建服务）。</p>
+
+  <div class="btn-row">
+    <select id="cfg-profile" aria-label="当前配置" style="flex:1"></select>
+    <button id="cfg-profile-new" class="btn small" type="button">新建</button>
+    <button id="cfg-profile-del" class="btn small ghost" type="button">删除</button>
+  </div>
+
+  <label class="fld">配置名称
+    <input id="cfg-name" type="text" placeholder="例如：DeepSeek 工作号" autocomplete="off">
+  </label>
   <label class="fld">服务商预设
     <select id="cfg-provider">
       <option value="deepseek">DeepSeek（api.deepseek.com）</option>
@@ -210,14 +245,30 @@ textarea.out{resize:none}
   </label>
   <label class="fld">API Key
     <input id="cfg-key" type="password" placeholder="sk-..." autocomplete="off">
+    <span id="cfg-key-state" class="key-mask">未保存 Key</span>
   </label>
+  <div class="btn-row">
+    <button id="cfg-clear" class="btn small ghost" type="button">清除本机 Key</button>
+  </div>
   <label class="fld">模型名
     <input id="cfg-model" type="text" placeholder="deepseek-chat" autocomplete="off">
   </label>
+  <div class="row2">
+    <label class="fld">temperature（0–2）
+      <input id="cfg-temp" type="number" min="0" max="2" step="0.1" placeholder="0.2">
+    </label>
+    <label class="fld">max_tokens（1–8192）
+      <input id="cfg-maxtok" type="number" min="1" max="8192" step="1" placeholder="2000">
+    </label>
+  </div>
+  <label class="fld">top_p（可选，留空不发送）
+    <input id="cfg-topp" type="number" min="0" max="1" step="0.05" placeholder="0.9">
+  </label>
+
   <div class="btn-row">
-    <button id="cfg-save" class="btn primary" type="button">保存</button>
+    <button id="cfg-save" class="btn primary" type="button">保存配置</button>
     <button id="cfg-test" class="btn" type="button">测试连接</button>
-    <button id="cfg-clear" class="btn ghost" type="button">清除 Key</button>
+    <button id="cfg-export" class="btn ghost" type="button">导出配置（不含 Key）</button>
   </div>
   <div id="cfg-msg" class="note" aria-live="polite"></div>
   <div class="spacer"></div>
@@ -232,6 +283,24 @@ textarea.out{resize:none}
       <span id="count" class="count mono">0 字 · ≈0 tok</span>
     </div>
     <div class="col-body">
+      <div id="onboard" class="onboard" role="note">
+        <div class="onboard-head"><b>三步上手</b>
+          <button id="btn-onboard-close" class="btn small ghost" type="button" aria-label="不再显示引导">✕</button>
+        </div>
+        <ol>
+          <li>左侧写任务描述，点「结构诊断」看五要素缺什么；</li>
+          <li>点「无 Key 生成断言」得到可失败验收条件，可在右栏改 / 删；</li>
+          <li>需要 AI 优化或 A/B 实测时，在「模型设置」填自己的 Key；不配置也能跑完本地验收。</li>
+        </ol>
+      </div>
+      <div class="btn-row">
+        <select id="example-select" aria-label="示例场景" style="max-width:200px">
+          <option value="writing">写作 · 周报邮件</option>
+          <option value="support">客服 · 投诉回复</option>
+          <option value="code">代码 · Python 函数</option>
+        </select>
+        <button id="btn-example" class="btn ghost" type="button">载入示例</button>
+      </div>
       <textarea id="raw" rows="9" placeholder="输入想交给 AI 完成的任务，例如：帮我写一封礼貌的周报催办邮件，100 字以内……"></textarea>
       <div class="row2">
         <label class="fld">优化模板
@@ -253,11 +322,14 @@ textarea.out{resize:none}
         <button id="btn-analyze" class="btn" type="button">结构诊断</button>
         <button id="btn-gen-assert" class="btn" type="button">无 Key 生成断言</button>
         <button id="btn-optimize" class="btn primary" type="button">AI 优化</button>
-        <button id="btn-example" class="btn ghost" type="button">载入示例</button>
+        <button id="btn-fill-vars" class="btn ghost" type="button">填充变量</button>
+        <button id="btn-history-save" class="btn ghost" type="button">存入历史</button>
         <button id="btn-clear" class="btn ghost" type="button">清空</button>
       </div>
       <p id="gen-note" class="hint" aria-live="polite"></p>
+      <span id="draft-meta" class="draft-meta"></span>
       <div id="diagnosis" class="diag" aria-live="polite"></div>
+      <div id="history-box" class="diag" aria-live="polite"></div>
     </div>
   </section>
 
@@ -324,6 +396,11 @@ textarea.out{resize:none}
       <div class="btn-row">
         <button id="btn-run-accept" class="btn primary block" type="button">运行验收（含原始基线对比）</button>
       </div>
+      <div class="btn-row">
+        <button id="btn-export-assert" class="btn small" type="button">导出用例</button>
+        <button id="btn-import-assert" class="btn small" type="button">导入用例</button>
+        <input id="import-file" type="file" accept="application/json,.json" hidden>
+      </div>
       <div id="accept-summary"></div>
       <div id="accept-results" style="display:flex;flex-direction:column;gap:8px"></div>
       <p class="hint">五类自动断言（must 必含 / must_not 禁含 / format 格式 / length 长度 / term 术语一致）在本地执行，为 <b>A 级可复现证据</b>；「人工核对」项来自分类规则模板，工具不自动判 PASS，运行时记 UNKNOWN 并提示人工确认。参数写法见每条断言的占位提示。规划中的 C 级模型判官与双人清单尚未上线；按既定规则，未来 C 级不能单独给出 PASS，两个 C 判官冲突记 UNKNOWN。</p>
@@ -336,6 +413,20 @@ textarea.out{resize:none}
   <button data-col="col-output" type="button">优化 / 实测</button>
   <button data-col="col-accept" type="button">验收</button>
 </nav>
+
+<!-- 变量填充模态 -->
+<div id="vars-modal" class="modal-backdrop" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="vars-title">
+    <h3 id="vars-title">填充模板变量</h3>
+    <div id="vars-fields" style="display:flex;flex-direction:column;gap:10px"></div>
+    <pre id="vars-out" class="out" hidden></pre>
+    <div class="btn-row">
+      <button id="vars-apply" class="btn primary" type="button">替换并复制</button>
+      <button id="vars-copy" class="btn" type="button" hidden>再次复制</button>
+      <button id="vars-cancel" class="btn ghost" type="button">取消</button>
+    </div>
+  </div>
+</div>
 
 <script>
 "use strict";
@@ -398,6 +489,28 @@ function updateCount() {
 }
 rawEl.addEventListener("input", updateCount);
 
+/* ---------- 草稿自动保存（防抖，仅存本浏览器） ---------- */
+var draftTimer = null;
+function saveDraft() {
+  var d = {
+    raw: rawEl.value,
+    abInput: $("#ab-input").value,
+    acceptText: $("#accept-text").value,
+    at: Date.now()
+  };
+  store.set("draft", d);
+  var t = new Date(d.at);
+  var pad = function (n) { return (n < 10 ? "0" : "") + n; };
+  $("#draft-meta").textContent = "草稿已保存 " + pad(t.getHours()) + ":" + pad(t.getMinutes());
+}
+function scheduleDraft() {
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(saveDraft, 600);
+}
+rawEl.addEventListener("input", scheduleDraft);
+$("#ab-input").addEventListener("input", scheduleDraft);
+$("#accept-text").addEventListener("input", scheduleDraft);
+
 /* ---------- 结构诊断（本地规则，A 级） ---------- */
 var FUZZY = ["尽量", "可能", "也许", "大概", "较好", "更好", "专业", "优秀", "完善", "合理", "适当", "相关", "等等", "之类", "一些", "pretty good", "maybe", "try to", "as needed"];
 var DIMENSIONS = [
@@ -438,15 +551,47 @@ function diagnose() {
 $("#btn-analyze").addEventListener("click", function () { diagnose(); jumpTo("col-input"); });
 
 /* ---------- 示例 ---------- */
-var EXAMPLE_RAW = "帮我写一封周报邮件，简短一点，语气专业，把上周进度和本周计划说清楚。";
-$("#btn-example").addEventListener("click", function () {
-  rawEl.value = EXAMPLE_RAW; updateCount(); diagnose();
-  setAssertions([
-    { type: "length", param: "80-400" },
-    { type: "must", param: "完成,计划" },
-    { type: "must_not", param: "可能,大概,尽量" }
-  ]);
+var EXAMPLES = [
+  {
+    id: "writing",
+    label: "写作 · 周报邮件",
+    raw: "帮我写一封周报邮件，简短一点，语气专业，把上周进度和本周计划说清楚。",
+    assertions: [
+      { type: "length", param: "80-400" },
+      { type: "must", param: "完成,计划" },
+      { type: "must_not", param: "可能,大概,尽量" }
+    ]
+  },
+  {
+    id: "support",
+    label: "客服 · 投诉回复",
+    raw: "客户投诉上周的物流延误，要求给说法。写一段客服回复：先道歉，说明延误原因，给出下一步处理时限和补偿口径，语气礼貌克制，不甩锅给快递。",
+    assertions: [
+      { type: "must", param: "道歉,时限,补偿" },
+      { type: "must_not", param: "快递的问题,不归我们" },
+      { type: "length", param: "100-500" }
+    ]
+  },
+  {
+    id: "code",
+    label: "代码 · Python 函数",
+    raw: "写一个 Python 函数 split_csv_line(line)：按逗号拆分一行 CSV，去掉首尾空白，保留引号内的逗号；空行返回空列表；返回 list[str]。",
+    assertions: [
+      { type: "format", param: "codeblock" },
+      { type: "must", param: "def split_csv_line" },
+      { type: "must_not", param: "TODO,待补充" }
+    ]
+  }
+];
+function loadExample(id) {
+  var ex = EXAMPLES.find(function (x) { return x.id === id; }) || EXAMPLES[0];
+  rawEl.value = ex.raw;
+  updateCount(); diagnose();
+  setAssertions(ex.assertions.map(function (a) { return { type: a.type, param: a.param }; }));
   jumpTo("col-input");
+}
+$("#btn-example").addEventListener("click", function () {
+  loadExample($("#example-select").value);
 });
 $("#btn-clear").addEventListener("click", function () {
   rawEl.value = ""; updateCount(); $("#diagnosis").innerHTML = ""; rawEl.focus();
@@ -454,7 +599,7 @@ $("#btn-clear").addEventListener("click", function () {
 
 /* ============================================================
  * 断言引擎（纯本地，A 级证据）
- * type: must | must_not | format | length | term
+ * type: must | must_not | format | length | term | manual
  * ============================================================ */
 var TYPE_LABEL = {
   must: "必含 must", must_not: "禁含 must_not", format: "格式 format",
@@ -893,22 +1038,90 @@ function flashSummary(kind, msg) {
 
 /* ============================================================
  * 模型设置与调用（OpenAI 兼容；浏览器直连，Key 仅本地）
+ * 多套配置：profiles[] + activeProfileId；Key 不进导出、不上报。
  * ============================================================ */
-var PROVIDERS = {
+var PRESETS = {
   deepseek: { base: "https://api.deepseek.com/v1", model: "deepseek-chat" },
   openai: { base: "https://api.openai.com/v1", model: "gpt-4o-mini" },
   custom: { base: "", model: "" }
 };
-var cfg = store.get("cfg", { provider: "deepseek", base: "", key: "", model: "" });
+function uid() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+}
+
+// 迁移旧版单配置 ps_cfg 到 profiles
+var profiles = store.get("profiles", null);
+if (!Array.isArray(profiles)) {
+  var legacy = store.get("cfg", null);
+  if (legacy && (legacy.key || legacy.base || legacy.model)) {
+    profiles = [{
+      id: uid(),
+      name: "默认配置",
+      provider: legacy.provider || "custom",
+      base: legacy.base || "",
+      key: legacy.key || "",
+      model: legacy.model || "",
+      temperature: 0.2,
+      maxTokens: 2000,
+      topP: ""
+    }];
+    store.set("profiles", profiles);
+    store.set("activeProfile", profiles[0].id);
+  } else {
+    profiles = [];
+  }
+}
+var activeProfileId = store.get("activeProfile", null);
+function activeProfile() {
+  return profiles.find(function (p) { return p.id === activeProfileId; }) || null;
+}
 
 var drawer = $("#settings"), backdrop = $("#drawer-backdrop");
+var lastFocus = null;
+var editingId = null; // null = 新建草稿
+
+function fillForm(p) {
+  p = p || { name: "", provider: "custom", base: "", key: "", model: "", temperature: "0.2", maxTokens: "2000", topP: "" };
+  $("#cfg-name").value = p.name || "";
+  $("#cfg-provider").value = p.provider || "custom";
+  $("#cfg-base").value = p.base || "";
+  $("#cfg-key").value = p.key || "";
+  $("#cfg-model").value = p.model || "";
+  $("#cfg-temp").value = p.temperature == null ? "" : p.temperature;
+  $("#cfg-maxtok").value = p.maxTokens == null ? "" : p.maxTokens;
+  $("#cfg-topp").value = p.topP == null ? "" : p.topP;
+  syncKeyMask(p.key);
+}
+function syncKeyMask(key) {
+  var el = $("#cfg-key-state");
+  el.textContent = key ? "已保存 Key（不会出现在导出文件中）" : "未保存 Key";
+}
+function rebuildProfileSelect() {
+  var sel = $("#cfg-profile");
+  sel.innerHTML = "";
+  profiles.forEach(function (p) {
+    var opt = document.createElement("option");
+    opt.value = p.id;
+    opt.textContent = p.name || p.model || "未命名配置";
+    sel.appendChild(opt);
+  });
+  var cur = activeProfile();
+  if (cur) sel.value = cur.id;
+}
+
 function openSettings(open) {
-  drawer.hidden = !open; backdrop.hidden = !open;
   if (open) {
-    $("#cfg-provider").value = cfg.provider || "custom";
-    $("#cfg-base").value = cfg.base || "";
-    $("#cfg-key").value = cfg.key || "";
-    $("#cfg-model").value = cfg.model || "";
+    lastFocus = document.activeElement;
+    rebuildProfileSelect();
+    var cur = activeProfile();
+    fillForm(cur);
+    editingId = cur ? cur.id : null;
+    drawer.hidden = false; backdrop.hidden = false;
+    var first = drawer.querySelector("input,select");
+    if (first) first.focus();
+  } else {
+    drawer.hidden = true; backdrop.hidden = true;
+    if (lastFocus && typeof lastFocus.focus === "function") lastFocus.focus();
   }
 }
 $("#btn-settings").addEventListener("click", function () { openSettings(true); });
@@ -916,8 +1129,9 @@ backdrop.addEventListener("click", function () { openSettings(false); });
 
 function syncKeyState() {
   var pill = $("#key-state");
-  if (cfg.key && cfg.base && cfg.model) {
-    pill.textContent = "已连接 · " + cfg.model;
+  var p = activeProfile();
+  if (p && p.key && p.base && p.model) {
+    pill.textContent = "已连接 · " + p.model;
     pill.className = "pill ok";
   } else {
     pill.textContent = "未连接模型 · 本地功能可用";
@@ -930,59 +1144,180 @@ function cfgMsg(msg, bad) {
   el.style.color = bad ? "var(--fail-fg)" : "var(--ok-fg)";
 }
 $("#cfg-provider").addEventListener("change", function (e) {
-  var p = PROVIDERS[e.target.value];
+  var p = PRESETS[e.target.value];
   if (p) { $("#cfg-base").value = p.base; $("#cfg-model").value = p.model; }
 });
-$("#cfg-save").addEventListener("click", function () {
-  cfg = {
-    provider: $("#cfg-provider").value,
-    base: $("#cfg-base").value.trim().replace(/\/$/, ""),
-    key: $("#cfg-key").value.trim(),
-    model: $("#cfg-model").value.trim()
-  };
-  store.set("cfg", cfg); syncKeyState();
-  cfgMsg("已保存到本浏览器。");
-  openSettings(false);
+
+$("#cfg-profile").addEventListener("change", function (e) {
+  var p = profiles.find(function (x) { return x.id === e.target.value; });
+  fillForm(p);
+  editingId = p ? p.id : null;
+  if (p) {
+    activeProfileId = p.id;
+    store.set("activeProfile", activeProfileId);
+    syncKeyState();
+  }
 });
-$("#cfg-clear").addEventListener("click", function () {
-  cfg.key = ""; store.set("cfg", cfg); $("#cfg-key").value = ""; syncKeyState(); cfgMsg("已清除本机保存的 Key。");
+$("#cfg-profile-new").addEventListener("click", function () {
+  editingId = null;
+  fillForm(null);
+  $("#cfg-name").focus();
+  cfgMsg("新配置：填好后点「保存配置」。");
+});
+$("#cfg-profile-del").addEventListener("click", function () {
+  var p = activeProfile();
+  if (!p) { cfgMsg("当前没有可删除的配置。", true); return; }
+  profiles = profiles.filter(function (x) { return x.id !== p.id; });
+  if (activeProfileId === p.id) activeProfileId = profiles.length ? profiles[0].id : null;
+  store.set("profiles", profiles); store.set("activeProfile", activeProfileId);
+  rebuildProfileSelect(); fillForm(profiles[0] || null);
+  editingId = profiles[0] ? profiles[0].id : null;
+  syncKeyState(); cfgMsg("已删除配置。");
 });
 
-async function chat(messages, maxTokens) {
-  if (!cfg.key || !cfg.base || !cfg.model) {
-    var e = new Error("尚未配置模型：点右上角「模型设置」填入 Base URL / Key / 模型名。");
-    e.code = "NO_CFG"; throw e;
+function collectForm(quiet) {
+  var name = $("#cfg-name").value.trim();
+  var base = $("#cfg-base").value.trim().replace(/\/$/, "");
+  var key = $("#cfg-key").value.trim();
+  var model = $("#cfg-model").value.trim();
+  var temperatureRaw = $("#cfg-temp").value.trim();
+  var maxTokensRaw = $("#cfg-maxtok").value.trim();
+  var topPRaw = $("#cfg-topp").value.trim();
+  var temperature = temperatureRaw === "" ? 0.2 : Number(temperatureRaw);
+  var maxTokens = maxTokensRaw === "" ? 2000 : Number(maxTokensRaw);
+  var topP = topPRaw === "" ? "" : Number(topPRaw);
+
+  if (!name) { if (!quiet) cfgMsg("请填写配置名称。", true); return null; }
+  if (!base) { if (!quiet) cfgMsg("请填写 Base URL。", true); return null; }
+  if (!model) { if (!quiet) cfgMsg("请填写模型名。", true); return null; }
+  if (!key) { if (!quiet) cfgMsg("请填写 API Key（仅存本浏览器）。", true); return null; }
+  if (isNaN(temperature) || temperature < 0 || temperature > 2) { if (!quiet) cfgMsg("temperature 需在 0–2 之间。", true); return null; }
+  if (isNaN(maxTokens) || maxTokens < 1 || maxTokens > 8192) { if (!quiet) cfgMsg("max_tokens 需在 1–8192 之间。", true); return null; }
+  if (topP !== "" && (isNaN(topP) || topP < 0 || topP > 1)) { if (!quiet) cfgMsg("top_p 需在 0–1 之间。", true); return null; }
+
+  return {
+    id: editingId || uid(),
+    name: name,
+    provider: $("#cfg-provider").value,
+    base: base,
+    key: key,
+    model: model,
+    temperature: temperature,
+    maxTokens: maxTokens,
+    topP: topP
+  };
+}
+
+$("#cfg-save").addEventListener("click", function () {
+  var p = collectForm(false);
+  if (!p) return;
+  var idx = profiles.findIndex(function (x) { return x.id === p.id; });
+  if (idx >= 0) profiles[idx] = p; else profiles.push(p);
+  activeProfileId = p.id;
+  store.set("profiles", profiles); store.set("activeProfile", activeProfileId);
+  rebuildProfileSelect(); editingId = p.id;
+  syncKeyState(); cfgMsg("已保存到本浏览器。");
+});
+$("#cfg-clear").addEventListener("click", function () {
+  var p = activeProfile();
+  if (p) { p.key = ""; store.set("profiles", profiles); $("#cfg-key").value = ""; syncKeyMask(""); }
+  syncKeyState(); cfgMsg("已清除本机保存的 Key。");
+});
+
+function classifyStatus(status, body) {
+  var b = String(body || "");
+  if (status === 401 || status === 403) return {
+    code: "AUTH",
+    message: "Key 无效或无权限：检查 API Key 是否正确、是否已在模型厂商开通该模型；403 也可能是账户未完成校验。"
+  };
+  if (status === 404) return {
+    code: "NOT_FOUND",
+    message: "404：Base URL 或模型名有误。核对 Base URL 后缀（如 /v1）与模型名拼写。"
+  };
+  if (status === 429) return {
+    code: "RATE_LIMIT",
+    message: "429 限流：请求过密或速率/额度受限，稍后重试；长期 429 请检查账户余额与套餐。"
+  };
+  if (status === 402 || /insufficient_quota|insufficient balance|billing|arrears|quota exceeded/i.test(b)) return {
+    code: "QUOTA",
+    message: "账户余额或额度不足：请到模型厂商控制台充值 / 确认套餐后再试。"
+  };
+  if (status >= 500) return {
+    code: "UPSTREAM",
+    message: "模型服务 " + status + "：上游暂时不可用，稍后重试。"
+  };
+  return { code: "HTTP_" + status, message: "HTTP " + status + "：" + b.slice(0, 160) };
+}
+
+async function chat(messages, maxTok) {
+  var p = activeProfile();
+  if (!p || !p.key || !p.base || !p.model) {
+    var e0 = new Error("尚未配置模型：点右上角「模型设置」填入 Base URL / Key / 模型名。");
+    e0.code = "NO_CFG"; throw e0;
   }
+  var body = {
+    model: p.model,
+    messages: messages,
+    temperature: Number(p.temperature),
+    stream: false,
+    max_tokens: maxTok || Number(p.maxTokens) || 2000
+  };
+  if (p.topP !== "" && p.topP != null) body.top_p = Number(p.topP);
+
+  var ctrl = new AbortController();
+  var timer = setTimeout(function () { ctrl.abort(); }, 30000);
   var res;
   try {
-    res = await fetch(cfg.base + "/chat/completions", {
+    res = await fetch(p.base.replace(/\/$/, "") + "/chat/completions", {
       method: "POST",
-      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + cfg.key },
-      body: JSON.stringify({
-        model: cfg.model, messages: messages,
-        temperature: 0.2, stream: false,
-        max_tokens: maxTokens || 2000
-      })
+      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + p.key },
+      body: JSON.stringify(body),
+      signal: ctrl.signal
     });
   } catch (netErr) {
-    var hint = /Failed to fetch|NetworkError|load failed/i.test(String(netErr))
-      ? "网络或 CORS 拦截：该厂商可能不允许浏览器直接调用，需后续加服务端代理；也请检查 Base URL 与网络。"
-      : netErr.message;
-    throw new Error(hint);
+    clearTimeout(timer);
+    if (netErr && netErr.name === "AbortError") {
+      var t = new Error("请求超时（30 秒）：模型服务无响应，可稍后重试；若持续失败也可能是网络或 CORS 拦截。");
+      t.code = "TIMEOUT"; throw t;
+    }
+    var isCors = /Failed to fetch|NetworkError|load failed|TypeError/i.test(String(netErr));
+    var c = new Error(isCors
+      ? "很可能是 CORS / 网络拦截：该厂商不允许浏览器直连，需后续自建代理（方案待批准）；也请核对 Base URL。"
+      : "网络错误：" + String(netErr && netErr.message || netErr));
+    c.code = isCors ? "CORS" : "NETWORK"; throw c;
   }
+  clearTimeout(timer);
+
+  var detail = "";
+  try { detail = await res.text(); } catch (_) {}
   if (!res.ok) {
-    var detail = "";
-    try { detail = (await res.text()).slice(0, 300); } catch (_) {}
-    throw new Error("HTTP " + res.status + "：" + detail);
+    var cls = classifyStatus(res.status, detail);
+    var e = new Error(cls.message);
+    e.code = cls.code; throw e;
   }
-  var data = await res.json();
+  var data;
+  try { data = JSON.parse(detail); }
+  catch (e) {
+    var r = new Error("返回不是合法 JSON：" + detail.slice(0, 120));
+    r.code = "BAD_RESPONSE"; throw r;
+  }
   var content = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
-  if (!content) throw new Error("返回中没有 choices[0].message.content：" + JSON.stringify(data).slice(0, 200));
+  if (!content) {
+    var r2 = new Error("返回中没有 choices[0].message.content：" + JSON.stringify(data).slice(0, 160));
+    r2.code = "BAD_RESPONSE"; throw r2;
+  }
   return content.trim();
 }
 
 $("#cfg-test").addEventListener("click", async function () {
-  $("#cfg-save").click();
+  var p = collectForm(false);
+  if (!p) return;
+  // 先持久化当前表单
+  var idx = profiles.findIndex(function (x) { return x.id === p.id; });
+  if (idx >= 0) profiles[idx] = p; else profiles.push(p);
+  activeProfileId = p.id;
+  store.set("profiles", profiles); store.set("activeProfile", activeProfileId);
+  rebuildProfileSelect(); syncKeyState();
   cfgMsg("测试中……");
   try {
     var out = await chat([{ role: "user", content: "只回复两个字：正常" }], 16);
@@ -1052,7 +1387,9 @@ $("#btn-optimize").addEventListener("click", async function () {
   if (!raw) { jumpTo("col-input"); rawEl.focus(); return; }
   var btn = $("#btn-optimize");
   btn.disabled = true; var old = btn.textContent; btn.textContent = "优化中…";
-  clearOutError(); outMeta.textContent = "调用 " + cfg.model + " …";
+  clearOutError();
+  var cur = activeProfile();
+  outMeta.textContent = cur ? ("调用 " + cur.model + " …") : "未配置模型";
   jumpTo("col-output");
   var tpl = $("#tpl").value, mode = $("#mode").value;
   var tplNote = {
@@ -1067,7 +1404,7 @@ $("#btn-optimize").addEventListener("click", async function () {
   ];
   try {
     var out = await chat(msgs, 2400);
-    setCandidate(out, "完成 · " + out.length + " 字 · 模型 " + cfg.model);
+    setCandidate(out, "完成 · " + out.length + " 字 · 模型 " + (cur ? cur.model : ""));
   } catch (e) {
     showOutError(e.message);
     if (e.code === "NO_CFG") openSettings(true);
@@ -1123,17 +1460,270 @@ $("#btn-ab-all").addEventListener("click", async function () {
   btn.disabled = false;
 });
 
+/* ============================================================
+ * 历史记录（≤20，仅存本浏览器）
+ * ============================================================ */
+var historyList = store.get("history", []);
+if (!Array.isArray(historyList)) historyList = [];
+
+function fmtTime(at) {
+  var t = new Date(at);
+  var pad = function (n) { return (n < 10 ? "0" : "") + n; };
+  return t.getFullYear() + "-" + pad(t.getMonth() + 1) + "-" + pad(t.getDate()) +
+    " " + pad(t.getHours()) + ":" + pad(t.getMinutes());
+}
+function renderHistory() {
+  var box = $("#history-box");
+  if (!historyList.length) {
+    box.innerHTML = '<p class="hint">历史仅保存在本浏览器：点「存入历史」可快照当前任务、候选与断言，便于稍后恢复。</p>';
+    return;
+  }
+  box.innerHTML = "";
+  historyList.forEach(function (h, i) {
+    var item = document.createElement("div");
+    item.className = "history-item";
+    var preview = (h.raw || h.candidate || "(空)").replace(/\s+/g, " ").slice(0, 60);
+    item.innerHTML =
+      '<div class="hist-main">' +
+        '<span class="hist-time">' + esc(fmtTime(h.at)) + "</span>" +
+        '<span class="hist-preview">' + esc(preview) + "</span>" +
+      "</div>" +
+      '<button class="btn small" data-restore="' + i + '" type="button">恢复</button>' +
+      '<button class="btn small ghost" data-hdel="' + i + '" type="button" aria-label="删除该历史">✕</button>';
+    box.appendChild(item);
+  });
+  box.querySelectorAll("[data-restore]").forEach(function (b) {
+    b.addEventListener("click", function () { restoreHistory(Number(b.dataset.restore)); });
+  });
+  box.querySelectorAll("[data-hdel]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      historyList.splice(Number(b.dataset.hdel), 1);
+      store.set("history", historyList); renderHistory();
+    });
+  });
+}
+function restoreHistory(i) {
+  var h = historyList[i];
+  if (!h) return;
+  rawEl.value = h.raw || "";
+  outEdit.value = h.candidate || "";
+  outResult.textContent = h.candidate || "";
+  outResult.classList.toggle("empty", !h.candidate);
+  setAssertions(Array.isArray(h.assertions) ? h.assertions.map(function (a) {
+    return { type: a.type, param: a.param, ev: a.ev };
+  }) : []);
+  updateCount(); diagnose();
+  flashSummary("good", "已恢复该历史快照。");
+}
+$("#btn-history-save").addEventListener("click", function () {
+  var snap = { at: Date.now(), raw: rawEl.value, candidate: outEdit.value, assertions: assertions.slice() };
+  if (!snap.raw && !snap.candidate) { flashSummary("warn", "当前没有可保存的内容。"); return; }
+  historyList.unshift(snap);
+  if (historyList.length > 20) historyList.pop();
+  store.set("history", historyList); renderHistory();
+  flashSummary("good", "已存入历史（仅本浏览器）。");
+});
+
+/* ============================================================
+ * 模板变量：识别 {{ 名称 }}，表单填充后替换并复制
+ * ============================================================ */
+function parseVars(text) {
+  var re = /\{\{\s*([\w.-]+)\s*\}\}/g, m, out = [];
+  while ((m = re.exec(text))) { if (out.indexOf(m[1]) === -1) out.push(m[1]); }
+  return out;
+}
+var varsModal = $("#vars-modal");
+var varsFields = $("#vars-fields");
+var varsOut = $("#vars-out");
+var currentVars = [];
+
+function openVars() {
+  var text = rawEl.value;
+  currentVars = parseVars(text);
+  if (!currentVars.length) {
+    $("#gen-note").textContent = '未检测到 {{ 变量 }}：在提示词里写 {{姓名}} 这类占位，再回来填充。';
+    return;
+  }
+  varsFields.innerHTML = "";
+  currentVars.forEach(function (name) {
+    var lab = document.createElement("label");
+    lab.className = "fld";
+    lab.textContent = "{{" + name + "}}";
+    var inp = document.createElement("input");
+    inp.type = "text"; inp.dataset.varName = name; inp.autocomplete = "off";
+    inp.placeholder = "填入 " + name;
+    lab.appendChild(inp);
+    varsFields.appendChild(lab);
+  });
+  varsOut.hidden = true;
+  varsModal.hidden = false;
+  var first = varsFields.querySelector("input");
+  if (first) first.focus();
+}
+function applyVars() {
+  var text = rawEl.value;
+  var vals = {};
+  varsFields.querySelectorAll("input").forEach(function (inp) {
+    vals[inp.dataset.varName] = inp.value;
+  });
+  var replaced = text.replace(/\{\{\s*([\w.-]+)\s*\}\}/g, function (_, name) {
+    return vals[name] != null && vals[name] !== "" ? vals[name] : "{{" + name + "}}";
+  });
+  varsOut.textContent = replaced;
+  varsOut.hidden = false;
+  copyText(replaced);
+  $("#vars-copy").hidden = false;
+}
+function copyText(t) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(t).catch(function () {});
+  } else {
+    fallbackCopy(t);
+  }
+}
+$("#btn-fill-vars").addEventListener("click", openVars);
+$("#vars-apply").addEventListener("click", applyVars);
+$("#vars-copy").addEventListener("click", function () { copyText(varsOut.textContent); });
+$("#vars-cancel").addEventListener("click", function () { varsModal.hidden = true; });
+varsModal.addEventListener("click", function (e) {
+  if (e.target === varsModal) varsModal.hidden = true;
+});
+
+/* ============================================================
+ * 用例导入 / 导出（不含 Key；导入仅做结构校验，不执行代码）
+ * ============================================================ */
+function exportPayload() {
+  return {
+    app: "viviai-prompt-studio",
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    assertions: assertions.slice(),
+    profiles: profiles.map(function (p) {
+      return { name: p.name, provider: p.provider, base: p.base, model: p.model,
+               temperature: p.temperature, maxTokens: p.maxTokens, topP: p.topP };
+    })
+  };
+}
+function downloadFile(name, text) {
+  var blob = new Blob([text], { type: "application/json" });
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement("a");
+  a.href = url; a.download = name;
+  document.body.appendChild(a); a.click();
+  setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 300);
+}
+function stamp() {
+  var d = new Date();
+  var pad = function (n) { return (n < 10 ? "0" : "") + n; };
+  return d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + "-" + pad(d.getHours()) + pad(d.getMinutes());
+}
+$("#btn-export-assert").addEventListener("click", function () {
+  downloadFile("prompt-acceptance-" + stamp() + ".json", JSON.stringify(exportPayload(), null, 2));
+});
+$("#cfg-export").addEventListener("click", function () {
+  downloadFile("viviai-model-config-" + stamp() + ".json", JSON.stringify(exportPayload(), null, 2));
+});
+
+function importPayload(data) {
+  if (!data || typeof data !== "object" || !Array.isArray(data.assertions)) {
+    return { ok: false, error: "文件结构不正确：缺少 assertions 数组。" };
+  }
+  var known = Object.keys(TYPE_SHORT);
+  var valid = [], bad = 0;
+  data.assertions.forEach(function (a) {
+    if (a && known.indexOf(a.type) !== -1 && typeof a.param === "string") {
+      valid.push({ type: a.type, param: a.param, ev: typeof a.ev === "string" ? a.ev : undefined });
+    } else {
+      bad++;
+    }
+  });
+  if (!valid.length) return { ok: false, error: "没有可导入的断言（类型须为 " + known.join("/") + "）。" };
+  var existed = {};
+  assertions.forEach(function (a) { existed[a.type + "|" + a.param] = true; });
+  var added = 0;
+  valid.forEach(function (a) {
+    var key = a.type + "|" + a.param;
+    if (existed[key]) return;
+    existed[key] = true; assertions.push(a); added++;
+  });
+  store.set("assertions", assertions); renderAssertions();
+  return { ok: true, added: added, skipped: bad };
+}
+var importFile = $("#import-file");
+$("#btn-import-assert").addEventListener("click", function () { importFile.click(); });
+importFile.addEventListener("change", function () {
+  var f = importFile.files && importFile.files[0];
+  if (!f) return;
+  var reader = new FileReader();
+  reader.onload = function () {
+    var parsed;
+    try { parsed = JSON.parse(String(reader.result)); }
+    catch (e) { flashSummary("warn", "导入失败：不是合法 JSON。未改动现有断言。"); importFile.value = ""; return; }
+    var res = importPayload(parsed);
+    if (!res.ok) flashSummary("warn", "导入失败：" + res.error + " 未改动现有断言。");
+    else flashSummary("good", "已导入 " + res.added + " 条断言" + (res.skipped ? "，跳过 " + res.skipped + " 条格式不合规。" : "。"));
+    importFile.value = "";
+  };
+  reader.readAsText(f, "utf-8");
+});
+
+/* ============================================================
+ * 上手引导开关
+ * ============================================================ */
+if (store.get("onboard", null) && store.get("onboard", null).dismissed) {
+  $("#onboard").hidden = true;
+}
+$("#btn-onboard-close").addEventListener("click", function () {
+  $("#onboard").hidden = true;
+  store.set("onboard", { dismissed: true });
+});
+
+/* ---------- 抽屉 / 模态键盘与焦点 ---------- */
+document.addEventListener("keydown", function (e) {
+  if (e.key === "Escape") {
+    if (!varsModal.hidden) { varsModal.hidden = true; return; }
+    if (!drawer.hidden) { openSettings(false); }
+  }
+  // 抽屉内 Tab 循环，焦点不逃出抽屉
+  if (!drawer.hidden && e.key === "Tab") {
+    var focusables = $$("input,select,button,textarea", drawer).filter(function (el) {
+      var r = el.getBoundingClientRect();
+      return r.width !== 0 || r.height !== 0;
+    });
+    if (!focusables.length) return;
+    var first = focusables[0], last = focusables[focusables.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  }
+});
+
+/* ---------- 对外只读钩子 ---------- */
+window.__studioCfg = {
+  activeProfile: activeProfile,
+  profiles: function () { return profiles.slice(); },
+  exportPayload: exportPayload,
+  parseVars: parseVars,
+  getHistory: function () { return historyList.slice(); },
+  getDraft: function () { return store.get("draft", null); },
+  classifyStatus: classifyStatus
+};
+
 /* ---------- 初始化 ---------- */
 updateCount();
+// 草稿恢复
+var draft = store.get("draft", null);
+if (draft) {
+  if (!rawEl.value && draft.raw) rawEl.value = draft.raw;
+  if (!$("#ab-input").value && draft.abInput) $("#ab-input").value = draft.abInput;
+  if (!acceptText.value && draft.acceptText) acceptText.value = draft.acceptText;
+}
 if (!rawEl.value) {
   // 首屏给一个可直接诊断的短示例，但不自动调用模型
-  rawEl.value = EXAMPLE_RAW; updateCount(); diagnose();
-  setAssertions([
-    { type: "length", param: "80-400" },
-    { type: "must", param: "完成,计划" },
-    { type: "must_not", param: "可能,大概,尽量" }
-  ]);
+  rawEl.value = EXAMPLES[0].raw;
+  updateCount(); diagnose();
+  setAssertions(EXAMPLES[0].assertions.map(function (a) { return { type: a.type, param: a.param }; }));
 }
+renderHistory();
 </script>
 </body>
 </html>

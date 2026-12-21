@@ -1,7 +1,7 @@
 # prompt-acceptance-first
 
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
-[![Tests: local 36 passed](https://img.shields.io/badge/tests-local%2036%20passed-brightgreen)](tests/selftest.py)
+[![Tests: local 66 passed](https://img.shields.io/badge/tests-local%2066%20passed-brightgreen)](tests/selftest.py)
 
 > 把提示词验收从「感觉更好」变成**可失败的验收条件**、一套**证据分级**口径，
 > 以及一个可以在本地跑的**门禁**——无需注册、无需服务器、不上传 Key。
@@ -57,7 +57,7 @@
 ```
 prompt-acceptance-first/
 ├── demo/index.html            # 零依赖单文件工作台
-├── tests/selftest.py          # 36 项本地回归（Playwright + Chromium）
+├── tests/selftest.py          # 66 项本地回归（Playwright + Chromium）
 ├── docs/checklist.en.md       # 英文护栏清单
 ├── docs/checklist.zh-CN.md     # 中文验收清单
 ├── examples/assertions.json    # 两组断言示例
@@ -83,14 +83,21 @@ python3 tests/selftest.py
 ```
 
 依赖 Playwright for Python 与本机 Chromium（可用环境变量 `CHROMIUM` 指定二进制路径）。
-退出码 0 表示 36 项全部通过。本仓库不依赖 CI；上方徽章记录的是**本地**测试结果，
+退出码 0 表示 66 项全部通过。本仓库不依赖 CI；上方徽章记录的是**本地**测试结果，
 不是持续集成流水线。
+
+## demo 已包含
+
+- **BYOK 多套配置**：保存、切换、删除多套厂商配置；Key 只存浏览器本地存储，不进入导出文件。
+- **草稿历史**：保存任务快照并恢复较早的草稿。
+- **变量替换**：在小弹窗里填 `{{占位符}}` 并应用结果。
+- **断言 JSON 导入 / 导出**：下载当前断言集，也可把合法 JSON 集载回。
+- **本地断言执行器**：规则判定全部在浏览器内完成，不上传提示词与输出。
 
 ## 尚未实现（如实标注）
 
-以下属于未来可能的方向，v0.1 **尚未**支持：C 级模型判官、流式输出、历史记录、
-模板库、变量表单、CORS 代理。未配置 Key 时，本地断言生成与判定可离线完成；
-模型调用仅在你配置 Key 后出现。
+以下属于未来可能的方向，**尚未**支持：C 级模型判官、流式输出、模板库、CORS 代理。
+未配置 Key 时，本地断言生成与判定可离线完成；模型调用仅在你配置 Key 后出现。
 
 ## 贡献与安全
 

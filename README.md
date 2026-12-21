@@ -1,7 +1,7 @@
 # prompt-acceptance-first
 
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
-[![Tests: local 36 passed](https://img.shields.io/badge/tests-local%2036%20passed-brightgreen)](tests/selftest.py)
+[![Tests: local 66 passed](https://img.shields.io/badge/tests-local%2066%20passed-brightgreen)](tests/selftest.py)
 [![Release: v0.1](https://img.shields.io/badge/release-v0.1-orange)](#)
 
 > Turn prompt acceptance from "this feels better" into **failable acceptance
@@ -95,17 +95,29 @@ python3 tests/selftest.py
 ```
 
 Requires Playwright for Python and a local Chromium (override the binary with the
-`CHROMIUM` env var). Exit code 0 means all 36 checks passed. This repository
+`CHROMIUM` env var). Exit code 0 means all 66 checks passed. This repository
 does not rely on CI; the badge above records a **local** test run, not a
 continuous-integration pipeline.
 
+## What the demo includes
+
+- **BYOK model profiles:** save, switch, and remove multiple vendor
+  configurations; the key stays in browser local storage and is excluded from
+  any exported payload.
+- **Draft history:** save task snapshots and restore an earlier draft.
+- **Variable substitution:** fill `{{placeholder}}` variables in a small
+  dialog and apply the result.
+- **Assertion JSON import/export:** download the current assertion set and
+  load a valid JSON set back in.
+- **Local assertion runner:** all rule evaluation runs in the browser; no
+  upload of your prompts or outputs.
+
 ## Not implemented yet (honest scope)
 
-The following are tracked as possible future work and are **not** supported in
-v0.1: a C-grade model judge, streaming output, conversation/run history, a
-template library, a variable form, and a CORS proxy. The demo works offline for
-all local assertion generation and judging; model calls only appear if you
-configure a key.
+The following are tracked as possible future work and are **not** supported
+yet: a C-grade model judge, streaming output, a template library, and a CORS
+proxy. The demo works offline for all local assertion generation and judging;
+model calls only appear if you configure a key.
 
 ## Contributing & security
 
