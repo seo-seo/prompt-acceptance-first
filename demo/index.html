@@ -1189,6 +1189,7 @@ function collectForm(quiet) {
 
   if (!name) { if (!quiet) cfgMsg("请填写配置名称。", true); return null; }
   if (!base) { if (!quiet) cfgMsg("请填写 Base URL。", true); return null; }
+  if (!/^https?:\/\/\S+$/i.test(base)) { if (!quiet) cfgMsg("Base URL 需以 http:// 或 https:// 开头（如 https://api.deepseek.com/v1）。", true); return null; }
   if (!model) { if (!quiet) cfgMsg("请填写模型名。", true); return null; }
   if (!key) { if (!quiet) cfgMsg("请填写 API Key（仅存本浏览器）。", true); return null; }
   if (isNaN(temperature) || temperature < 0 || temperature > 2) { if (!quiet) cfgMsg("temperature 需在 0–2 之间。", true); return null; }

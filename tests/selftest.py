@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""tests/selftest.py —— 工作台回归 + 既有硬指标 + v4 新增能力测试（仓库内自测）。
+"""tests/selftest.py —— 工作台回归 + 既有硬指标 + v4/v5 能力测试（仓库内自测）。
 
 跑法：python3 tests/selftest.py
 被测对象：仓库根目录 `demo/index.html`（零依赖单文件）。
@@ -11,6 +11,11 @@ v4 新增覆盖：
 - 路由 mock：200 成功 / 401 / 429 / abort(CORS·网络)；参数越界校验
 - 示例填充、模板变量替换、历史恢复、导入非法 JSON / 合法 JSON
 - 1440/768/390 三宽度无横向溢出；390 控件 ≥44px；抽屉 Esc 关闭 + 焦点归还；明暗 0 报错
+
+v5 新增覆盖（与产品化侧 selftest 同源、路径适配）：
+- 错误状态分类矩阵（401/403/404/429/402·配额/5xx）
+- baseURL 必须 http(s) 协议校验；top_p 上下限拦截；厂商预设填充
+- 存储键均为 ps_ 命名空间；草稿刷新后恢复；导入缺 assertions 数组报错
 """
 from __future__ import annotations
 
@@ -308,6 +313,63 @@ def main() -> int:
         check("安全/Key 未进控制台",
               not any(TEST_KEY in t for _, t in console_msgs), str(console_msgs[:3]))
 
+        # ---------- 8b. 错误分类矩阵 / baseURL 形态 / top_p / 预设 / 存储键 / 草稿 ----------
+        cls = pg.evaluate("""() => { const c = window.__studioCfg.classifyStatus; return {
+          a401: c(401,'').code, a403: c(403,'').code, a404: c(404,'').code,
+          a429: c(429,'').code, a402: c(402,'').code, quota: c(400,'insufficient_quota').code,
+          a500: c(500,'').code, a502: c(502,'').code }; }""")
+        check("分类/401·403=AUTH", cls["a401"] == "AUTH" and cls["a403"] == "AUTH", str(cls))
+        check("分类/404=NOT_FOUND", cls["a404"] == "NOT_FOUND", str(cls))
+        check("分类/429=RATE_LIMIT", cls["a429"] == "RATE_LIMIT", str(cls))
+        check("分类/402·配额=QUOTA", cls["a402"] == "QUOTA" and cls["quota"] == "QUOTA", str(cls))
+        check("分类/5xx=UPSTREAM", cls["a500"] == "UPSTREAM" and cls["a502"] == "UPSTREAM", str(cls))
+
+        pg.click("#btn-settings")
+        pg.wait_for_timeout(80)
+        pg.fill("#cfg-base", "不是合法地址")
+        pg.click("#cfg-save")
+        pg.wait_for_timeout(60)
+        check("校验/baseURL 非法形态拦截", "http://" in pg.inner_text("#cfg-msg"),
+              pg.inner_text("#cfg-msg"))
+        pg.fill("#cfg-base", "https://api.deepseek.com/v1")
+        pg.click("#cfg-save")
+        pg.wait_for_timeout(60)
+        check("校验/baseURL https 接受", "已保存" in pg.inner_text("#cfg-msg"),
+              pg.inner_text("#cfg-msg"))
+
+        pg.fill("#cfg-topp", "-1")
+        pg.click("#cfg-save")
+        pg.wait_for_timeout(60)
+        check("校验/top_p 下限拦截", "top_p" in pg.inner_text("#cfg-msg"), pg.inner_text("#cfg-msg"))
+        pg.fill("#cfg-topp", "1.5")
+        pg.click("#cfg-save")
+        pg.wait_for_timeout(60)
+        check("校验/top_p 上限拦截", "top_p" in pg.inner_text("#cfg-msg"), pg.inner_text("#cfg-msg"))
+        pg.fill("#cfg-topp", "0.5")
+        pg.click("#cfg-save")
+        pg.wait_for_timeout(60)
+
+        pg.select_option("#cfg-provider", "openai")
+        pg.wait_for_timeout(60)
+        check("预设/OpenAI 填充 base/model",
+              pg.input_value("#cfg-base") == "https://api.openai.com/v1"
+              and pg.input_value("#cfg-model") == "gpt-4o-mini",
+              pg.input_value("#cfg-base") + " / " + pg.input_value("#cfg-model"))
+        pg.select_option("#cfg-provider", "deepseek")
+        pg.wait_for_timeout(60)
+
+        ls_keys = pg.evaluate("() => Object.keys(localStorage)")
+        check("隐私/存储键均为 ps_ 命名空间", all(k.startswith("ps_") for k in ls_keys),
+              str(ls_keys))
+
+        pg.keyboard.press("Escape")
+        pg.wait_for_timeout(60)
+        pg.fill("#raw", "selftest 草稿恢复校验 甲")
+        pg.wait_for_timeout(800)
+        pg.reload(wait_until="networkidle")
+        check("草稿/刷新后恢复", "selftest 草稿恢复校验" in pg.input_value("#raw"),
+              pg.input_value("#raw")[:40])
+
         # ---------- 9. 示例 / 变量 / 历史 / 导入导出 ----------
         pg.select_option("#example-select", "support")
         pg.click("#btn-example")
@@ -341,6 +403,13 @@ def main() -> int:
                                             "buffer": b"not-json{"})
         pg.wait_for_timeout(200)
         check("导入/非法 JSON 报错", "不是合法 JSON" in pg.inner_text("#accept-summary"),
+              pg.inner_text("#accept-summary")[:80])
+
+        # 导入结构缺失：无 assertions 数组
+        pg.set_input_files("#import-file", {"name": "noarray.json", "mimeType": "application/json",
+                                            "buffer": b'{"foo":1}'})
+        pg.wait_for_timeout(200)
+        check("导入/缺 assertions 数组报错", "结构不正确" in pg.inner_text("#accept-summary"),
               pg.inner_text("#accept-summary")[:80])
 
         # 导入合法 JSON
