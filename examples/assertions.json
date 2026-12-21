@@ -1,0 +1,26 @@
+{
+  "examples": [
+    {
+      "task": "写一封周报邮件，简短一点，语气专业，说清上周进度与本周计划。",
+      "category": "writing",
+      "assertions": [
+        { "type": "length", "param": "80-400" },
+        { "type": "must", "param": "完成,计划" },
+        { "type": "must_not", "param": "可能,大概,尽量" },
+        { "type": "manual", "param": "首段是否一句话说清核心结论", "ev": "成稿首段 + 不了解背景的读者复述主题是否一致" }
+      ]
+    },
+    {
+      "task": "写一个处理边界输入的 Python 函数并给出返回值约定。",
+      "category": "code",
+      "assertions": [
+        { "type": "format", "param": "codeblock" },
+        { "type": "must", "param": "边界输入,返回值" },
+        { "type": "must_not", "param": "TODO,FIXME" },
+        { "type": "term", "param": "验收标准=成功标准,效果要求" },
+        { "type": "manual", "param": "同一输入连续运行 5 次，输出结构是否 5/5 一致", "ev": "5 次运行的输出结构记录" }
+      ]
+    }
+  ],
+  "schema_note": "断言条目结构为 {\"type\": 断言类型, \"param\": 参数, \"ev\"?: 人工项所需证据}。type 取值：must / must_not / format / length / term / manual。"
+}

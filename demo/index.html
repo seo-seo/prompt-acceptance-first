@@ -1,0 +1,1139 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Prompt Studio · 提示词优化与验收工作台</title>
+<meta name="description" content="本地优先的提示词优化、A/B 实测与可失败验收门禁。Key 仅存浏览器，断言在本地执行。">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230A2233'/%3E%3Cpath d='M9 22V10h3v9h6v3z' fill='%235ED3F8'/%3E%3C/svg%3E">
+<style>
+:root,[data-theme="light"]{
+  --bg:#FFFFFF; --bg-soft:#F4F8FA; --panel:#FFFFFF; --text:#0A2233; --text-2:#4E606D;
+  --line:#D8E2E9; --control:#7E93A3; --accent:#0A6E94; --accent-strong:#08566F; --on-accent:#FFFFFF;
+  --ok-bg:#E8F4EC; --ok-fg:#176B3A; --fail-bg:#FBE9E7; --fail-fg:#A8241C;
+  --warn-bg:#FBF3DD; --warn-fg:#76570F; --unknown-bg:#EAEFF3; --unknown-fg:#4E606D;
+  --shadow:0 1px 3px rgba(10,34,51,.08);
+  color-scheme:light;
+}
+[data-theme="dark"]{
+  --bg:#0A2233; --bg-soft:#0E2A3E; --panel:#0D2738; --text:#F2F7FA; --text-2:#B7C6D2;
+  --line:#214057; --control:#5B7689; --accent:#5ED3F8; --accent-strong:#8BE0FB; --on-accent:#06222F;
+  --ok-bg:#143A26; --ok-fg:#7FD8A4; --fail-bg:#3A1D1B; --fail-fg:#F2A8A2;
+  --warn-bg:#3A2F14; --warn-fg:#E6C879; --unknown-bg:#1C3342; --unknown-fg:#B7C6D2;
+  --shadow:0 1px 3px rgba(0,0,0,.35);
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif;
+  font-size:15px;line-height:1.65;transition:background .2s,color .2s}
+h1,h2,h3{margin:0}
+.mono,code,pre,textarea{font-family:"JetBrains Mono",SFMono-Regular,Menlo,Consolas,monospace}
+button,select,input,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+textarea,pre,.ab-out,.evidence,.result code,.diag-item span{overflow-wrap:anywhere;word-break:break-word}
+.col{min-width:0}
+
+/* ---------- 顶栏 ---------- */
+.topbar{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:12px;
+  min-height:56px;padding:8px 16px;border-bottom:1px solid var(--line);background:var(--bg);
+  flex-wrap:nowrap;min-width:0}
+.brand{display:flex;align-items:baseline;gap:8px;font-weight:700;font-size:16px;white-space:nowrap;
+  min-width:0;overflow:hidden;text-overflow:ellipsis}
+.top-actions{flex:0 0 auto}
+.brand .mark{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:7px;
+  background:var(--accent);color:var(--on-accent);font-family:Menlo,monospace;font-size:14px;font-weight:700}
+.brand em{font-style:normal;font-size:12px;color:var(--text-2);font-weight:500;border:1px solid var(--line);
+  border-radius:999px;padding:1px 8px}
+.top-actions{margin-left:auto;display:flex;align-items:center;gap:8px}
+.pill{font-size:12px;color:var(--text-2);border:1px solid var(--line);border-radius:999px;padding:3px 10px;white-space:nowrap}
+.pill.ok{color:var(--ok-fg);background:var(--ok-bg);border-color:transparent}
+.icon-btn{width:38px;height:38px;border-radius:999px;border:1px solid var(--control);background:var(--bg-soft);
+  cursor:pointer;font-size:15px;line-height:1}
+
+/* ---------- 按钮 / 表单 ---------- */
+.btn{min-height:40px;padding:8px 14px;border-radius:8px;border:1px solid var(--control);
+  background:var(--bg-soft);color:var(--text);cursor:pointer;font-size:14px;font-weight:500;white-space:nowrap}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:700}
+.btn.primary:hover{background:var(--accent-strong);border-color:var(--accent-strong)}
+.btn.ghost{background:transparent}
+.btn.small{min-height:32px;padding:4px 10px;font-size:13px}
+.btn.block{width:100%}
+.btn:disabled{opacity:.55;cursor:not-allowed}
+select,input[type=text],input[type=password],input[type=number]{
+  width:100%;min-height:40px;border:1px solid var(--control);border-radius:8px;background:var(--bg);
+  color:var(--text);padding:6px 10px;font-size:14px}
+textarea{width:100%;border:1px solid var(--control);border-radius:8px;background:var(--bg);color:var(--text);
+  padding:10px 12px;font-size:13.5px;line-height:1.6;resize:vertical}
+label.fld{display:flex;flex-direction:column;gap:6px;font-size:12.5px;color:var(--text-2);font-weight:600}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+
+/* ---------- 三栏工作台 ---------- */
+.board{display:grid;grid-template-columns:minmax(300px,1fr) minmax(340px,1.15fr) minmax(320px,1fr);
+  gap:12px;padding:12px;align-items:stretch}
+.col{border:1px solid var(--line);border-radius:12px;background:var(--panel);display:flex;flex-direction:column;
+  min-height:calc(100vh - 80px);overflow:hidden;box-shadow:var(--shadow)}
+.col-head{display:flex;align-items:center;gap:10px;justify-content:space-between;
+  padding:11px 14px;border-bottom:1px solid var(--line);flex:0 0 auto}
+.col-head h2{font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:var(--text-2);font-weight:700}
+.col-body{padding:12px 14px;overflow-y:auto;flex:1 1 auto;display:flex;flex-direction:column;gap:12px;min-height:0}
+.count{font-size:12px;color:var(--text-2)}
+.btn-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.tiny{font-size:12px;color:var(--text-2)}
+
+.seg{display:inline-flex;border:1px solid var(--control);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:transparent;color:var(--text-2);padding:5px 12px;font-size:13px;cursor:pointer;min-height:30px}
+.seg button.active{background:var(--text);color:var(--bg)}
+[data-theme="dark"] .seg button.active{background:var(--accent);color:var(--on-accent)}
+
+.out{flex:1;min-height:240px;border:1px solid var(--line);border-radius:8px;background:var(--bg-soft);
+  padding:12px;font-size:13.5px;line-height:1.7;white-space:pre-wrap;word-break:break-word;overflow-y:auto;margin:0}
+.out.empty{color:var(--text-2);display:flex;align-items:center;justify-content:center;text-align:center;padding:24px}
+textarea.out{resize:none}
+
+/* 诊断 */
+.diag{display:flex;flex-direction:column;gap:8px}
+.diag-item{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:13px}
+.diag-item .dot{flex:0 0 auto;font-weight:700;font-size:12px;border-radius:999px;padding:1px 8px;margin-top:1px}
+.dot.PASS{background:var(--ok-bg);color:var(--ok-fg)}
+.dot.WARN{background:var(--warn-bg);color:var(--warn-fg)}
+.dot.FAIL{background:var(--fail-bg);color:var(--fail-fg)}
+.diag-item b{display:block}
+.diag-item span{color:var(--text-2);font-size:12.5px}
+
+/* A/B */
+.ab{border-top:1px solid var(--line);padding-top:12px;display:flex;flex-direction:column;gap:10px}
+.ab-head{display:flex;align-items:center;justify-content:space-between}
+.ab-head h3{font-size:13px;color:var(--text-2);text-transform:uppercase;letter-spacing:.04em}
+.ab-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ab-cell{border:1px solid var(--line);border-radius:8px;overflow:hidden;display:flex;flex-direction:column;min-width:0}
+.ab-bar{display:flex;align-items:center;justify-content:space-between;padding:6px 8px;background:var(--bg-soft);
+  border-bottom:1px solid var(--line);font-size:12.5px;font-weight:700}
+.ab-out{padding:10px;font-size:12.5px;line-height:1.65;white-space:pre-wrap;word-break:break-word;
+  max-height:260px;overflow-y:auto;min-height:120px;color:var(--text-2)}
+.ab-out.has{color:var(--text)}
+.ab-out.err{color:var(--fail-fg);background:var(--fail-bg)}
+
+/* 验收 */
+.src-row{display:flex;flex-wrap:wrap;gap:6px}
+.src-row .btn{min-height:34px;padding:5px 10px;font-size:12.5px}
+.assert-card{border:1px solid var(--line);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:8px;background:var(--bg-soft)}
+.assert-top{display:grid;grid-template-columns:130px 1fr auto;gap:8px;align-items:center}
+.assert-del{width:34px;height:34px;border-radius:8px;border:1px solid var(--line);background:transparent;
+  color:var(--fail-fg);cursor:pointer;font-size:15px}
+.result{border:1px solid var(--line);border-radius:8px;padding:9px 10px;font-size:13px;display:flex;flex-direction:column;gap:4px}
+.result-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.badge{font-size:11.5px;font-weight:700;border-radius:999px;padding:2px 9px}
+.badge.PASS{background:var(--ok-bg);color:var(--ok-fg)}
+.badge.FAIL{background:var(--fail-bg);color:var(--fail-fg)}
+.badge.UNKNOWN{background:var(--unknown-bg);color:var(--unknown-fg)}
+.badge.evA{background:var(--unknown-bg);color:var(--unknown-fg)}
+.result code{font-size:12px;background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:0 4px;word-break:break-all}
+.evidence{color:var(--text-2);font-size:12.5px;word-break:break-word}
+.summary{border-radius:8px;padding:10px 12px;font-size:13px;border:1px solid var(--line);background:var(--bg-soft)}
+.summary.good{background:var(--ok-bg);color:var(--ok-fg);border-color:transparent}
+.summary.bad{background:var(--fail-bg);color:var(--fail-fg);border-color:transparent}
+.summary.warn{background:var(--warn-bg);color:var(--warn-fg);border-color:transparent}
+.hint{font-size:12px;color:var(--text-2);margin:0}
+
+/* 设置抽屉 */
+.drawer-backdrop{position:fixed;inset:0;background:rgba(5,18,27,.45);z-index:40}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(440px,94vw);z-index:50;background:var(--panel);
+  border-left:1px solid var(--line);box-shadow:var(--shadow);padding:20px;overflow-y:auto;display:flex;flex-direction:column;gap:14px}
+.drawer h2{font-size:17px}
+.drawer .note{font-size:12.5px;color:var(--text-2);background:var(--bg-soft);border:1px solid var(--line);
+  border-radius:8px;padding:10px 12px}
+.drawer .spacer{flex:1}
+
+/* 移动底部 tab */
+.mobile-tabs{display:none}
+@media (max-width:1100px){
+  .board{grid-template-columns:1fr;height:auto;min-height:0}
+  .col{display:none;min-height:72vh}
+  .col.active{display:flex}
+  .mobile-tabs{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:30;width:100%;
+    border-top:1px solid var(--line);background:var(--bg);padding-bottom:env(safe-area-inset-bottom,0)}
+  .mobile-tabs button{flex:1;min-height:52px;border:0;background:transparent;color:var(--text-2);
+    font-size:14px;font-weight:600}
+  .mobile-tabs button.active{color:var(--accent);box-shadow:inset 0 2px 0 var(--accent)}
+  body{padding-bottom:calc(56px + env(safe-area-inset-bottom,0))}
+  .ab-grid{grid-template-columns:1fr}
+}
+@media (max-width:640px){
+  .top-actions .pill{display:none}
+  .brand em{display:none}
+}
+@media (max-width:480px){
+  .row2{grid-template-columns:1fr}
+  .assert-top{grid-template-columns:104px 1fr auto}
+  .topbar{padding:8px 12px;gap:8px}
+}
+/* 移动端触控目标 ≥44px（WCAG 2.5.8 AA） */
+@media (max-width:767px){
+  .btn,.btn.small,.pill{min-height:44px;display:inline-flex;align-items:center}
+  .icon-btn{width:44px;height:44px;min-height:44px}
+  .assert-del{width:44px;height:44px;min-height:44px}
+  select,input[type=text],input[type=password],textarea{min-height:44px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand"><span class="mark" aria-hidden="true">P</span>
+    Prompt Studio <em>本地工作台 · v0.1</em>
+  </div>
+  <div class="top-actions">
+    <span id="key-state" class="pill">未连接模型 · 本地功能可用</span>
+    <button id="btn-settings" class="btn small" type="button">模型设置</button>
+    <button id="theme-toggle" class="icon-btn" type="button" aria-label="切换明暗主题" title="切换主题">◐</button>
+  </div>
+</header>
+
+<div id="drawer-backdrop" class="drawer-backdrop" hidden></div>
+<aside id="settings" class="drawer" hidden aria-label="模型设置">
+  <h2>连接你自己的模型</h2>
+  <p class="note">Key 只保存在当前浏览器的 localStorage，请求由浏览器直接发往模型厂商，不经过我们的服务器。未配置时，结构诊断、变量提取、断言门禁等本地功能全部可用；AI 优化与 A/B 实测需要 Key。若浏览器报网络/CORS 错误，通常是该厂商不允许浏览器直连，需要后续加一层代理。</p>
+  <label class="fld">服务商预设
+    <select id="cfg-provider">
+      <option value="deepseek">DeepSeek（api.deepseek.com）</option>
+      <option value="openai">OpenAI（api.openai.com）</option>
+      <option value="custom">OpenAI 兼容 / 本地（自定义 Base URL）</option>
+    </select>
+  </label>
+  <label class="fld">Base URL
+    <input id="cfg-base" type="text" placeholder="https://api.deepseek.com/v1" autocomplete="off">
+  </label>
+  <label class="fld">API Key
+    <input id="cfg-key" type="password" placeholder="sk-..." autocomplete="off">
+  </label>
+  <label class="fld">模型名
+    <input id="cfg-model" type="text" placeholder="deepseek-chat" autocomplete="off">
+  </label>
+  <div class="btn-row">
+    <button id="cfg-save" class="btn primary" type="button">保存</button>
+    <button id="cfg-test" class="btn" type="button">测试连接</button>
+    <button id="cfg-clear" class="btn ghost" type="button">清除 Key</button>
+  </div>
+  <div id="cfg-msg" class="note" aria-live="polite"></div>
+  <div class="spacer"></div>
+  <p class="hint">请求与计费均走你自己的模型账户。本工具不内置任何共享额度。</p>
+</aside>
+
+<main class="board">
+  <!-- 栏 1：输入 -->
+  <section class="col active" id="col-input" aria-label="原始提示词">
+    <div class="col-head">
+      <h2>1 · 原始提示词</h2>
+      <span id="count" class="count mono">0 字 · ≈0 tok</span>
+    </div>
+    <div class="col-body">
+      <textarea id="raw" rows="9" placeholder="输入想交给 AI 完成的任务，例如：帮我写一封礼貌的周报催办邮件，100 字以内……"></textarea>
+      <div class="row2">
+        <label class="fld">优化模板
+          <select id="tpl">
+            <option value="acceptance">验收优先（补可失败标准）</option>
+            <option value="structured">结构化（角色/任务/约束/格式）</option>
+            <option value="concise">精简去废（保留意图）</option>
+            <option value="system">系统提示词（稳定人设与规则）</option>
+          </select>
+        </label>
+        <label class="fld">调用方式
+          <select id="mode">
+            <option value="user">作为用户任务</option>
+            <option value="system">作为系统提示词</option>
+          </select>
+        </label>
+      </div>
+      <div class="btn-row">
+        <button id="btn-analyze" class="btn" type="button">结构诊断</button>
+        <button id="btn-gen-assert" class="btn" type="button">无 Key 生成断言</button>
+        <button id="btn-optimize" class="btn primary" type="button">AI 优化</button>
+        <button id="btn-example" class="btn ghost" type="button">载入示例</button>
+        <button id="btn-clear" class="btn ghost" type="button">清空</button>
+      </div>
+      <p id="gen-note" class="hint" aria-live="polite"></p>
+      <div id="diagnosis" class="diag" aria-live="polite"></div>
+    </div>
+  </section>
+
+  <!-- 栏 2：工作区 + A/B -->
+  <section class="col" id="col-output" aria-label="优化工作区与实测">
+    <div class="col-head">
+      <h2>2 · 优化工作区</h2>
+      <div class="seg">
+        <button id="tab-result" class="active" type="button">结果</button>
+        <button id="tab-edit" type="button">可编辑</button>
+      </div>
+    </div>
+    <div class="col-body">
+      <pre id="out-result" class="out empty">优化后的提示词会显示在这里。
+
+未连接模型时，可先用左侧「结构诊断」和右侧「验收门禁」；
+连接自己的 Key 后可一键优化，并在下方做 A/B 实测。</pre>
+      <textarea id="out-edit" class="out" hidden rows="10"></textarea>
+      <div class="btn-row">
+        <button id="btn-copy-out" class="btn" type="button">复制</button>
+        <button id="btn-to-b" class="btn" type="button">同步为 B 候选</button>
+        <span id="out-meta" class="tiny"></span>
+      </div>
+
+      <div class="ab">
+        <div class="ab-head">
+          <h3>A / B 实测对比</h3>
+          <button id="btn-ab-all" class="btn small primary" type="button">全部运行</button>
+        </div>
+        <label class="fld">测试输入（变量 / 真实任务数据，可留空）
+          <textarea id="ab-input" rows="2" placeholder="例如：上周完成了登录页改版，转化率提升 4%；支付联调延期到本周三。"></textarea>
+        </label>
+        <div class="ab-grid">
+          <div class="ab-cell">
+            <div class="ab-bar"><span>A · 原始提示词</span><button class="btn small" data-run="A" type="button">运行</button></div>
+            <div id="ab-a" class="ab-out">点击「运行」用原始提示词实际调用模型。</div>
+          </div>
+          <div class="ab-cell">
+            <div class="ab-bar"><span>B · 优化候选</span><button class="btn small" data-run="B" type="button">运行</button></div>
+            <div id="ab-b" class="ab-out">点击「运行」用优化后的提示词调用模型。</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 栏 3：验收 -->
+  <section class="col" id="col-accept" aria-label="验收门禁">
+    <div class="col-head"><h2>3 · 验收门禁</h2><span class="count">本地规则 · 证据 A</span></div>
+    <div class="col-body">
+      <label class="fld">验收文本来源
+        <div class="src-row">
+          <button class="btn" data-src="candidate" type="button">B 候选</button>
+          <button class="btn" data-src="raw" type="button">A 原始</button>
+          <button class="btn" data-src="abA" type="button">A 回答</button>
+          <button class="btn" data-src="abB" type="button">B 回答</button>
+        </div>
+      </label>
+      <textarea id="accept-text" rows="5" placeholder="点上方按钮抓取文本，或直接粘贴模型产出。断言会在这段文本上执行。"></textarea>
+
+      <div id="assert-list" style="display:flex;flex-direction:column;gap:8px"></div>
+      <button id="btn-add-assert" class="btn ghost block" type="button">+ 添加断言</button>
+
+      <div class="btn-row">
+        <button id="btn-run-accept" class="btn primary block" type="button">运行验收（含原始基线对比）</button>
+      </div>
+      <div id="accept-summary"></div>
+      <div id="accept-results" style="display:flex;flex-direction:column;gap:8px"></div>
+      <p class="hint">五类自动断言（must 必含 / must_not 禁含 / format 格式 / length 长度 / term 术语一致）在本地执行，为 <b>A 级可复现证据</b>；「人工核对」项来自分类规则模板，工具不自动判 PASS，运行时记 UNKNOWN 并提示人工确认。参数写法见每条断言的占位提示。规划中的 C 级模型判官与双人清单尚未上线；按既定规则，未来 C 级不能单独给出 PASS，两个 C 判官冲突记 UNKNOWN。</p>
+    </div>
+  </section>
+</main>
+
+<nav class="mobile-tabs" aria-label="工作台切换">
+  <button data-col="col-input" class="active" type="button">输入</button>
+  <button data-col="col-output" type="button">优化 / 实测</button>
+  <button data-col="col-accept" type="button">验收</button>
+</nav>
+
+<script>
+"use strict";
+/* ============================================================
+ * Prompt Studio v0.1 — 全部逻辑在本地，无外部依赖
+ * ============================================================ */
+var $ = function (s, r) { return (r || document).querySelector(s); };
+var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+
+function esc(s) {
+  return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+    return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+  });
+}
+var store = {
+  get: function (k, d) { try { var v = localStorage.getItem("ps_" + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set: function (k, v) { try { localStorage.setItem("ps_" + k, JSON.stringify(v)); } catch (e) {} }
+};
+
+/* ---------- 主题 ---------- */
+(function initTheme() {
+  var t = store.get("theme", null);
+  if (t !== "light" && t !== "dark") {
+    t = window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  }
+  document.documentElement.dataset.theme = t;
+  $("#theme-toggle").addEventListener("click", function () {
+    var n = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    document.documentElement.dataset.theme = n; store.set("theme", n);
+  });
+})();
+
+/* ---------- 移动端分栏 ---------- */
+$$(".mobile-tabs button").forEach(function (b) {
+  b.addEventListener("click", function () {
+    $$(".mobile-tabs button").forEach(function (x) { x.classList.remove("active"); });
+    b.classList.add("active");
+    $$(".col").forEach(function (c) { c.classList.remove("active"); });
+    $("#" + b.dataset.col).classList.add("active");
+  });
+});
+function jumpTo(col) {
+  if (window.innerWidth <= 1100) {
+    var map = { "col-input": 0, "col-output": 1, "col-accept": 2 };
+    var btns = $$(".mobile-tabs button");
+    btns[map[col]].click();
+  }
+}
+
+/* ---------- 字数 / token 粗估 ---------- */
+var rawEl = $("#raw"), countEl = $("#count");
+function estimateTokens(text) {
+  var cjk = (text.match(/[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]/g) || []).length;
+  var words = (text.replace(/[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]/g, " ").match(/[A-Za-z0-9_]+/g) || []).length;
+  return Math.ceil(cjk * 1.05 + words * 1.3);
+}
+function updateCount() {
+  var t = rawEl.value;
+  countEl.textContent = t.length + " 字 · ≈" + estimateTokens(t) + " tok";
+}
+rawEl.addEventListener("input", updateCount);
+
+/* ---------- 结构诊断（本地规则，A 级） ---------- */
+var FUZZY = ["尽量", "可能", "也许", "大概", "较好", "更好", "专业", "优秀", "完善", "合理", "适当", "相关", "等等", "之类", "一些", "pretty good", "maybe", "try to", "as needed"];
+var DIMENSIONS = [
+  { key: "role", label: "角色", re: /你是|扮演|作为一?名|身份|you are|act as|role/i, tip: "补一句模型扮演的角色与专业背景，输出口径会更稳定。" },
+  { key: "task", label: "任务", re: /请|生成|写一|总结|翻译|分析|列出|设计|create|write|generate|summarize|list|design/i, tip: "用一个明确动词开头的主句说明要交付什么。" },
+  { key: "context", label: "上下文", re: /背景|已知|资料|如下|数据|输入|context|given|background|input/i, tip: "给出完成任务所需的背景、输入数据或资料位置。" },
+  { key: "constraint", label: "约束", re: /必须|不得|禁止|字数|长度|格式|不超过|只能|must|must not|do not|limit|within|format/i, tip: "写明长度、格式、语气、禁止项等硬约束。" },
+  { key: "accept", label: "验收", re: /验收|标准|判断|检查|通过条件|符合|acceptance|criteria|verify|checklist/i, tip: "补上可观察、可判失败的验收条件，否则无法判断结果是否合格。" }
+];
+function diagnose() {
+  var text = rawEl.value.trim();
+  var box = $("#diagnosis");
+  if (!text) { box.innerHTML = ""; return; }
+  var html = "";
+  DIMENSIONS.forEach(function (d) {
+    var ok = d.re.test(text);
+    html += '<div class="diag-item"><span class="dot ' + (ok ? "PASS" : "WARN") + '">' + (ok ? "具备" : "缺失") + "</span>" +
+      "<div><b>" + d.label + "</b><span>" + (ok ? "已检测到相关表述。" : d.tip) + "</span></div></div>";
+  });
+  var hits = [];
+  FUZZY.forEach(function (w) {
+    var idx = text.toLowerCase().indexOf(w.toLowerCase());
+    if (idx !== -1) hits.push(w);
+  });
+  if (hits.length) {
+    html += '<div class="diag-item"><span class="dot FAIL">模糊词</span><div><b>存在难以验收的主观表述</b>' +
+      '<span>命中：' + hits.slice(0, 8).map(esc).join("、") + (hits.length > 8 ? " 等" : "") +
+      "。建议改成数字阈值或可观察现象（如“100 字以内”“首句给结论”）。</span></div></div>";
+  }
+  var vars = text.match(/\{\{\s*[\w.-]+\s*\}\}/g);
+  if (vars) {
+    var uniq = Array.from(new Set(vars));
+    html += '<div class="diag-item"><span class="dot PASS">变量</span><div><b>检测到 ' + uniq.length + ' 个模板变量</b>' +
+      '<span>' + uniq.map(esc).join(" ") + "</span></div></div>";
+  }
+  box.innerHTML = html;
+}
+$("#btn-analyze").addEventListener("click", function () { diagnose(); jumpTo("col-input"); });
+
+/* ---------- 示例 ---------- */
+var EXAMPLE_RAW = "帮我写一封周报邮件，简短一点，语气专业，把上周进度和本周计划说清楚。";
+$("#btn-example").addEventListener("click", function () {
+  rawEl.value = EXAMPLE_RAW; updateCount(); diagnose();
+  setAssertions([
+    { type: "length", param: "80-400" },
+    { type: "must", param: "完成,计划" },
+    { type: "must_not", param: "可能,大概,尽量" }
+  ]);
+  jumpTo("col-input");
+});
+$("#btn-clear").addEventListener("click", function () {
+  rawEl.value = ""; updateCount(); $("#diagnosis").innerHTML = ""; rawEl.focus();
+});
+
+/* ============================================================
+ * 断言引擎（纯本地，A 级证据）
+ * type: must | must_not | format | length | term
+ * ============================================================ */
+var TYPE_LABEL = {
+  must: "必含 must", must_not: "禁含 must_not", format: "格式 format",
+  length: "长度 length", term: "术语 term", manual: "人工核对 checklist"
+};
+var TYPE_SHORT = { must: "必含", must_not: "禁含", format: "格式", length: "长度", term: "术语", manual: "人工" };
+var TYPE_HINT = {
+  must: "多个词用逗号分隔；或 /正则/标志，如 /\\d{4}-\\d{2}-\\d{2}/",
+  must_not: "禁止出现的词，逗号分隔；或 /正则/",
+  format: "json | list | headings | codeblock",
+  length: "字符区间，如 100-500；也支持 100+ 或 -500",
+  term: "规范词=禁用别名1,别名2，如：验收标准=成功标准,效果要求",
+  manual: "人工核对项：无法用关键词自动判定，运行时记 UNKNOWN，需对照输出逐条确认，不会自动 PASS。"
+};
+var assertions = store.get("assertions", []);
+
+function splitTerms(p) {
+  return p.split(/[,，]/).map(function (s) { return s.trim(); }).filter(Boolean);
+}
+function matchOne(token, text) {
+  // 返回 {ok, evidence}；支持 /regex/flags
+  var m = token.match(/^\/(.+)\/([gimsuy]*)$/);
+  if (m) {
+    try {
+      var re = new RegExp(m[1], m[2]);
+      var hit = text.match(re);
+      return { ok: !!hit, evidence: hit ? ("正则命中 " + hit.length + " 处，首处：" + JSON.stringify(hit[0]).slice(0, 60)) : "正则未命中" };
+    } catch (e) {
+      return { unknown: true, evidence: "正则无效：" + e.message };
+    }
+  }
+  var idx = text.toLowerCase().indexOf(token.toLowerCase());
+  return { ok: idx !== -1, evidence: idx !== -1 ? ("命中「" + token + "」@" + idx) : ("未找到「" + token + "」") };
+}
+
+function runAssertion(a, text) {
+  var p = (a.param || "").trim();
+  if (!p) return { status: "UNKNOWN", evidence: "参数为空，无法执行。" };
+  if (text == null || text === "") return { status: "UNKNOWN", evidence: "验收文本为空。" };
+
+  // 人工核对项：规则模板里无法机器判定的条目，永不自动给 PASS
+  if (a.type === "manual") {
+    return { status: "UNKNOWN", evidence: "人工核对项：需对照输出逐条确认，工具不自动判 PASS；确认后请自行记录结论与证据。" };
+  }
+
+  try {
+    if (a.type === "must" || a.type === "must_not") {
+      var tokens = splitTerms(p);
+      if (!tokens.length) return { status: "UNKNOWN", evidence: "未解析到词条。" };
+      var missing = [], present = [];
+      tokens.forEach(function (tk) {
+        var r = matchOne(tk, text);
+        if (r.unknown) return;
+        if (r.ok) present.push(tk); else missing.push(tk);
+      });
+      var badRe = tokens.map(function (tk) { return matchOne(tk, text); }).filter(function (r) { return r.unknown; })[0];
+      if (badRe) return { status: "UNKNOWN", evidence: badRe.evidence };
+      if (a.type === "must") {
+        return missing.length
+          ? { status: "FAIL", evidence: "缺失：" + missing.map(esc).join("、") + "；已含 " + present.length + "/" + tokens.length }
+          : { status: "PASS", evidence: "全部 " + tokens.length + " 项均出现。" };
+      }
+      var hit = present;
+      return hit.length
+        ? { status: "FAIL", evidence: "出现禁词：" + hit.map(esc).join("、") }
+        : { status: "PASS", evidence: "未出现任何禁词（" + tokens.length + " 项）。" };
+    }
+
+    if (a.type === "length") {
+      var n = text.length, spec = p.replace(/\s/g, "");
+      var range = spec.match(/^(\d*)-(\d*)$/);
+      if (!range) {
+        var single = spec.match(/^(\d+)([+\-])$/);
+        if (!single) return { status: "UNKNOWN", evidence: "长度格式无法解析，示例 100-500 / 100+ / -500。" };
+        var v = parseInt(single[1], 10);
+        if (single[2] === "+") return n >= v ? { status: "PASS", evidence: n + " 字 ≥ " + v } : { status: "FAIL", evidence: n + " 字 < " + v };
+        return n <= v ? { status: "PASS", evidence: n + " 字 ≤ " + v } : { status: "FAIL", evidence: n + " 字 > " + v };
+      }
+      var lo = range[1] ? parseInt(range[1], 10) : 0, hi = range[2] ? parseInt(range[2], 10) : Infinity;
+      if (n < lo || n > hi) return { status: "FAIL", evidence: "当前 " + n + " 字，要求 " + (lo || 0) + "–" + (hi === Infinity ? "∞" : hi) + "。" };
+      return { status: "PASS", evidence: n + " 字落在 " + lo + "–" + (hi === Infinity ? "∞" : hi) + " 区间。" };
+    }
+
+    if (a.type === "format") {
+      var f = p.toLowerCase();
+      if (f === "json") {
+        var candidate = text.trim();
+        var fence = candidate.match(/```(?:json)?\s*([\s\S]*?)```/i);
+        if (fence) candidate = fence[1].trim();
+        try { JSON.parse(candidate); return { status: "PASS", evidence: "可被 JSON.parse 解析。" }; }
+        catch (e) { return { status: "FAIL", evidence: "不是合法 JSON：" + e.message.slice(0, 120) }; }
+      }
+      if (f === "list") {
+        var items = text.match(/^\s*(?:[-*]|\d+[.)])\s+\S/gm) || [];
+        return items.length >= 2
+          ? { status: "PASS", evidence: "检测到 " + items.length + " 个列表项。" }
+          : { status: "FAIL", evidence: "列表项不足 2 个（检测到 " + items.length + "）。" };
+      }
+      if (f === "headings") {
+        var hs = text.match(/^#{1,6}\s+\S/gm) || [];
+        return hs.length >= 2
+          ? { status: "PASS", evidence: "检测到 " + hs.length + " 个 Markdown 标题。" }
+          : { status: "FAIL", evidence: "Markdown 标题不足 2 个（检测到 " + hs.length + "）。" };
+      }
+      if (f === "codeblock") {
+        var cb = text.match(/```[\s\S]*?```/g) || [];
+        return cb.length >= 1 ? { status: "PASS", evidence: "检测到 " + cb.length + " 个代码块。" }
+          : { status: "FAIL", evidence: "未检测到三反引号代码块。" };
+      }
+      return { status: "UNKNOWN", evidence: "未知格式「" + p + "」，可选 json/list/headings/codeblock。" };
+    }
+
+    if (a.type === "term") {
+      // 规范词=别名1,别名2
+      var eq = p.split("=");
+      if (eq.length !== 2) return { status: "UNKNOWN", evidence: "术语格式应为：规范词=别名1,别名2。" };
+      var canonical = eq[0].trim(), aliases = splitTerms(eq[1]);
+      var bad = [], good = 0;
+      aliases.forEach(function (al) {
+        var r = matchOne(al, text);
+        if (r.ok) bad.push(al);
+      });
+      if (canonical) {
+        var cr = matchOne(canonical, text);
+        if (cr.ok) good = 1;
+      }
+      if (bad.length) return { status: "FAIL", evidence: "出现非规范别名：" + bad.map(esc).join("、") + "；应统一为「" + esc(canonical) + "」。" };
+      if (good) return { status: "PASS", evidence: "使用规范术语「" + esc(canonical) + "」，未发现禁用别名。" };
+      return { status: "UNKNOWN", evidence: "既未出现规范词也未出现别名，无法判定一致性。" };
+    }
+  } catch (e) {
+    return { status: "UNKNOWN", evidence: "执行异常：" + e.message };
+  }
+  return { status: "UNKNOWN", evidence: "未覆盖的断言类型。" };
+}
+
+/* ---------- 断言编辑 UI ---------- */
+var listEl = $("#assert-list");
+function setAssertions(arr) { assertions = arr; store.set("assertions", assertions); renderAssertions(); }
+function renderAssertions() {
+  listEl.innerHTML = "";
+  if (!assertions.length) {
+    listEl.innerHTML = '<p class="hint">还没有断言。点下方添加；断言会同时在候选与原始文本上运行，两侧都通过的项标记为「无区分度」。</p>';
+    return;
+  }
+  assertions.forEach(function (a, i) {
+    var card = document.createElement("div");
+    card.className = "assert-card";
+    var opts = Object.keys(TYPE_SHORT).map(function (k) {
+      return '<option value="' + k + '"' + (a.type === k ? " selected" : "") + ">" + TYPE_SHORT[k] + "</option>";
+    }).join("");
+    var paramField = a.type === "manual"
+      ? '<textarea data-k="param" rows="2" placeholder="' + esc(TYPE_HINT.manual) + '">' + esc(a.param) + "</textarea>"
+      : '<input type="text" data-k="param" value="' + esc(a.param) + '" placeholder="' + esc(TYPE_HINT[a.type]) + '">';
+    var hintText = a.type === "manual" && a.ev
+      ? "需要的证据：" + a.ev + "（人工核对项，不自动判 PASS）"
+      : TYPE_HINT[a.type];
+    card.innerHTML =
+      '<div class="assert-top">' +
+        '<select data-k="type" aria-label="断言类型">' + opts + "</select>" +
+        paramField +
+        '<button class="assert-del" data-del="' + i + '" type="button" aria-label="删除断言">✕</button>' +
+      "</div>" +
+      '<div class="hint">' + esc(hintText) + "</div>";
+    card.querySelector('[data-k="type"]').addEventListener("change", function (e) {
+      assertions[i].type = e.target.value; assertions[i].param = ""; delete assertions[i].ev;
+      store.set("assertions", assertions); renderAssertions();
+    });
+    card.querySelector('[data-k="param"]').addEventListener("input", function (e) {
+      assertions[i].param = e.target.value; store.set("assertions", assertions);
+    });
+    card.querySelector("[data-del]").addEventListener("click", function () {
+      assertions.splice(i, 1); store.set("assertions", assertions); renderAssertions();
+    });
+    listEl.appendChild(card);
+  });
+}
+$("#btn-add-assert").addEventListener("click", function () {
+  assertions.push({ type: "must", param: "" }); store.set("assertions", assertions); renderAssertions();
+});
+renderAssertions();
+
+/* ============================================================
+ * 无 Key 断言生成（规则引擎；六分类关键词 + 显式约束抽取）
+ * 自动项复用五类断言；分类模板里无法机器判定的条目落 manual，
+ * 与右栏同一数据结构 {type, param, ev?}，可编辑、可删除。
+ * ============================================================ */
+var GEN_CATEGORIES = [
+  { key: "writing", label: "写作类",
+    keywords: ["文章", "文案", "写作", "标题", "润色", "博客", "邮件", "帖子", "稿件", "作文", "稿", "writing", "article", "essay", "copy", "blog", "email"],
+    conditions: [
+      "成品字数落在约定区间内（如 300-500 字），超出或不足均判失败。",
+      "首段一句话说清核心结论，删掉后读者无法判断主题，判失败。",
+      "指定的语气/读者身份贯穿全文；出现一处与读者身份不符且未解释的术语，判失败。",
+      "禁止项逐条核对：约定不用的成语、口号或词类出现一次即判失败。",
+      "结构骨架完整：开头结论、主体要点、结尾行动，缺任一模块判失败。",
+      "交付物可被第二个不了解背景的人直接读懂；他复述的主题与原意一致。",
+      "引用的事实均可追溯到给定来源；无来源支撑的数字出现一处判失败。"
+    ],
+    evidence: ["成稿全文", "字数统计结果", "读者身份对照清单", "禁止项词表与检索记录", "来源链接列表"] },
+  { key: "code", label: "代码类",
+    keywords: ["代码", "程序", "函数", "接口", "脚本", "bug", "debug", "code", "function", "api", "script", "报错", "测试"],
+    conditions: [
+      "指定输入下函数/接口返回约定结构；字段缺失、类型错误或多字段均判失败。",
+      "边界输入（空值、超长、非法字符）有明确回退行为；未处理的异常抛出判失败。",
+      "同一输入连续运行 5 次，输出结构 5/5 一致；结果漂移判失败。",
+      "约定的错误情形返回约定错误码或提示；静默吞错判失败。",
+      "代码通过既有测试用例；任一用例失败即判失败。",
+      "依赖的外部调用在说明中被标出；把未提供的服务写进实现判失败。",
+      "命名与注释对应真实意图；出现无法解释的魔法值判失败。"
+    ],
+    evidence: ["可运行代码片段", "测试用例与运行结果", "边界输入清单及输出记录", "错误返回样例", "外部依赖说明"] },
+  { key: "data", label: "数据类",
+    keywords: ["数据", "表格", "统计", "清洗", "图表", "报表", "数据集", "data", "table", "report", "csv"],
+    conditions: [
+      "输出行数/记录数与源数据口径一致；漏行、重复行或重复计数判失败。",
+      "汇总数字可由原始记录复算；复算不一致的指标判失败。",
+      "字段口径在表头或说明中写清；含义不明的列判失败。",
+      "缺失值有标注规则（留空/未知/剔除）；未标注的空值判失败。",
+      "图表标题、单位、时间范围齐全；缺任一要素判失败。",
+      "抽样 10 条记录人工核对，字段映射全部正确；错 1 条判失败。"
+    ],
+    evidence: ["原始数据集", "输出表/图表", "复算过程与结果", "字段口径说明", "抽样核对记录"] },
+  { key: "support", label: "客服类",
+    keywords: ["客服", "回复", "投诉", "客户", "咨询", "售后", "reply", "customer", "support", "答疑"],
+    conditions: [
+      "回复覆盖问题中的每一项诉求；遗漏任一点判失败。",
+      "语气保持约定的礼貌与克制；出现推诿、反问用户或情绪化措辞判失败。",
+      "给出可执行的下一步（操作路径/时限/联系人）；只说“会处理”判失败。",
+      "承诺的时限与口径一致；前后两处说法矛盾判失败。",
+      "不泄露内部流程、人员或其他客户信息；出现一处判失败。",
+      "同类问题连续回复 3 条，结构与口径一致；口径漂移判失败。"
+    ],
+    evidence: ["原始客户消息", "回复全文", "诉求覆盖核对表", "口径模板", "三次回复对照记录"] },
+  { key: "research", label: "研究类",
+    keywords: ["调研", "研究", "文献", "综述", "资料", "证据", "research", "paper", "survey", "溯源"],
+    conditions: [
+      "每个结论挂至少一条可点开的来源；无来源的论断判失败。",
+      "区分一手来源与二手转述；把二手解读写成官方口径判失败。",
+      "样本/时间范围写清；超出范围外推的结论判失败。",
+      "相互矛盾的来源被并列呈现；只挑有利来源判失败。",
+      "证据等级与说法匹配：单源只作线索，不写成定论。",
+      "引用数字可回溯到原文位置；转述中数字走样判失败。"
+    ],
+    evidence: ["来源链接清单", "原文摘录与位置", "证据等级标注", "矛盾观点对照", "结论—来源对照表"] },
+  { key: "generic", label: "通用兜底",
+    keywords: [],
+    conditions: [
+      "交付物对应任务描述中的每一项要求；遗漏任一条判失败。",
+      "成功标准写成可观察现象或数字阈值；只有“好、完整、专业”等词判失败。",
+      "边界条件写清：信息不足时追问、留空还是拒答；未规定判失败。",
+      "同一份输入重复执行 3 次，核心结构一致；漂移判失败。",
+      "约束清单逐条可核对；出现一处违反约定约束判失败。",
+      "附一个真实失败样例，并说明它违反了哪条验收条件。"
+    ],
+    evidence: ["任务原文", "交付物全文", "要求对照清单", "边界与回退说明", "失败样例及违反项标注"] }
+];
+
+function detectCategory(text) {
+  var lower = String(text || "").toLowerCase();
+  for (var i = 0; i < GEN_CATEGORIES.length - 1; i++) {
+    var cat = GEN_CATEGORIES[i];
+    for (var j = 0; j < cat.keywords.length; j++) {
+      if (lower.indexOf(cat.keywords[j].toLowerCase()) !== -1) return cat;
+    }
+  }
+  return GEN_CATEGORIES[GEN_CATEGORIES.length - 1];
+}
+
+// 从任务原文抽取可机器执行的显式约束（长度/格式/引号内必含禁含词）
+function extractConstraints(text) {
+  var out = [];
+  function push(type, param) {
+    param = String(param || "").trim();
+    if (!param) return;
+    if (!out.some(function (a) { return a.type === type && a.param === param; })) {
+      out.push({ type: type, param: param });
+    }
+  }
+  var m;
+  if ((m = text.match(/(\d+)\s*[-~到至]\s*(\d+)\s*字/))) {
+    push("length", m[1] + "-" + m[2]);
+  } else if ((m = text.match(/(\d+)\s*字(?:以内|之内|内|以下)/)) ||
+             (m = text.match(/不超过\s*(\d+)\s*字/)) ||
+             (m = text.match(/至多\s*(\d+)\s*字/))) {
+    push("length", "-" + m[1]);
+  } else if ((m = text.match(/(?:不少于|至少|不低于)\s*(\d+)\s*字/))) {
+    push("length", m[1] + "+");
+  }
+  if (/json/i.test(text)) push("format", "json");
+  if (/(列表|清单|分点|条目)/.test(text)) push("format", "list");
+  if (/(小标题|标题|markdown)/i.test(text)) push("format", "headings");
+  if (/(代码块|代码示例|```)/.test(text)) push("format", "codeblock");
+
+  // 引号词按逗号/句号分句归类：一个提示词可统辖同分句内的多个引号项
+  text.split(/[，,。；;！!？?\n]/).forEach(function (clause) {
+    var neg = /禁用|禁止|不用|不要|不得|避免|不能出现/.test(clause);
+    var must = /必须出现|一定要有|需包含|须包含|包含|包括/.test(clause);
+    if (!neg && !must) return;
+    var qre = /[「"'“]([^」"'”]{2,20})[」"'”]/g, qm;
+    while ((qm = qre.exec(clause))) {
+      if (neg) push("must_not", qm[1]);
+      else if (must) push("must", qm[1]);
+    }
+  });
+  return out;
+}
+
+// 生成断言：显式可执行项 + 分类人工核对项，上限 8 条
+function generateAssertions(text) {
+  var cat = detectCategory(text);
+  var auto = extractConstraints(text);
+  var hasLength = auto.some(function (a) { return a.type === "length"; });
+  var manual = cat.conditions
+    .filter(function (c) { return !(hasLength && /字数|长度/.test(c)); })
+    .slice(0, 8 - auto.length)
+    .map(function (c) {
+      return { type: "manual", param: c, ev: cat.evidence.slice(0, 3).join("、") };
+    });
+  return { category: cat, assertions: auto.concat(manual).slice(0, 8) };
+}
+
+$("#btn-gen-assert").addEventListener("click", function () {
+  var note = $("#gen-note");
+  var text = rawEl.value.trim();
+  if (!text) {
+    note.textContent = "先在左栏写一段任务描述，再生成断言。";
+    flashSummary("warn", "任务描述为空，无法生成断言。");
+    rawEl.focus();
+    return;
+  }
+  var gen = generateAssertions(text);
+  var existed = {};
+  assertions.forEach(function (a) { existed[a.type + "|" + a.param] = true; });
+  var added = 0;
+  gen.assertions.forEach(function (a) {
+    var key = a.type + "|" + a.param;
+    if (existed[key]) return;
+    existed[key] = true;
+    assertions.push(a);
+    added++;
+  });
+  store.set("assertions", assertions);
+  renderAssertions();
+  var autoN = gen.assertions.filter(function (a) { return a.type !== "manual"; }).length;
+  var manualN = gen.assertions.length - autoN;
+  note.textContent = "识别为「" + gen.category.label + "」：新增 " + added +
+    " 条（可执行 " + autoN + "、人工核对 " + manualN + "），可在右栏直接改/删；重复项已跳过。";
+  if (added === 0) note.textContent = "生成结果与现有断言重复，未新增；可在右栏编辑现有条目。";
+  jumpTo("col-accept");
+});
+
+// 自测/外部钩子（只读）
+window.__studioGen = {
+  detectCategory: detectCategory,
+  extractConstraints: extractConstraints,
+  generateAssertions: generateAssertions,
+  getAssertions: function () { return assertions.slice(); }
+};
+
+/* ---------- 验收来源抓取 ---------- */
+var acceptText = $("#accept-text");
+var lastAB = { A: "", B: "" };
+$$("[data-src]").forEach(function (b) {
+  b.addEventListener("click", function () {
+    var s = b.dataset.src;
+    if (s === "candidate") acceptText.value = getCandidate();
+    else if (s === "raw") acceptText.value = rawEl.value;
+    else if (s === "abA") acceptText.value = lastAB.A;
+    else if (s === "abB") acceptText.value = lastAB.B;
+    if (!acceptText.value) flashSummary("warn", "该来源当前为空：请先优化或运行 A/B，也可以直接粘贴文本。");
+  });
+});
+function getCandidate() {
+  // 可编辑 tab 的内容为最新
+  return $("#tab-edit").classList.contains("active") ? $("#out-edit").value : ($("#out-edit").value || "");
+}
+
+function counts(results) {
+  var c = { PASS: 0, FAIL: 0, UNKNOWN: 0 };
+  results.forEach(function (r) { c[r.status] = (c[r.status] || 0) + 1; });
+  return c;
+}
+
+$("#btn-run-accept").addEventListener("click", function () {
+  var target = acceptText.value;
+  var baseline = rawEl.value;
+  var res = assertions.map(function (a) { return { a: a, r: runAssertion(a, target) }; });
+  var baseRes = baseline ? assertions.map(function (a) { return runAssertion(a, baseline); }) : null;
+
+  var box = $("#accept-results");
+  box.innerHTML = "";
+  res.forEach(function (item, i) {
+    var div = document.createElement("div");
+    div.className = "result";
+    var baseNote = "";
+    if (baseRes) {
+      var bs = baseRes[i].status;
+      if (bs === item.r.status && item.r.status === "PASS") {
+        baseNote = '<div class="evidence">基线（原始提示词）同为 PASS —— 该断言<b>无区分度</b>，不能证明优化有效。</div>';
+      } else {
+        baseNote = '<div class="evidence">基线：<span class="badge ' + bs + '">' + bs + "</span> " + esc(baseRes[i].evidence) + "</div>";
+      }
+    }
+    div.innerHTML =
+      '<div class="result-head"><span class="badge ' + item.r.status + '">' + item.r.status + "</span>" +
+      '<span class="badge evA">证据 A · 脚本</span>' +
+      "<code>" + esc(TYPE_LABEL[item.a.type]) + " · " + esc(item.a.param || "(空)") + "</code></div>" +
+      '<div class="evidence">' + esc(item.r.evidence) + "</div>" + baseNote;
+    box.appendChild(div);
+  });
+
+  var c = counts(res.map(function (x) { return x.r; }));
+  var sum = $("#accept-summary");
+  if (!assertions.length) { flashSummary("warn", "还没有断言。"); return; }
+  if (c.FAIL > 0) {
+    sum.className = "summary bad";
+    sum.textContent = "未通过：FAIL " + c.FAIL + " · PASS " + c.PASS + " · UNKNOWN " + c.UNKNOWN + "。任一条 FAIL 即不可放行（证据 C 单独不能翻案）。";
+  } else if (c.UNKNOWN > 0) {
+    sum.className = "summary warn";
+    sum.textContent = "无 FAIL，但有 " + c.UNKNOWN + " 条 UNKNOWN（参数缺失或无法判定）。UNKNOWN 不等于 PASS，需补证据或人工复核。";
+  } else {
+    var noDiscrim = baseRes && res.every(function (x, i) { return x.r.status === "PASS" && baseRes[i].status === "PASS"; });
+    sum.className = "summary " + (noDiscrim ? "warn" : "good");
+    sum.textContent = noDiscrim
+      ? "全部 PASS，但基线同样全部 PASS：断言无区分度，建议增加能拉开差异的验收条件。"
+      : "全部 PASS（" + c.PASS + " 条，A 级脚本证据）。";
+  }
+});
+
+function flashSummary(kind, msg) {
+  var sum = $("#accept-summary");
+  sum.className = "summary " + kind;
+  sum.textContent = msg;
+}
+
+/* ============================================================
+ * 模型设置与调用（OpenAI 兼容；浏览器直连，Key 仅本地）
+ * ============================================================ */
+var PROVIDERS = {
+  deepseek: { base: "https://api.deepseek.com/v1", model: "deepseek-chat" },
+  openai: { base: "https://api.openai.com/v1", model: "gpt-4o-mini" },
+  custom: { base: "", model: "" }
+};
+var cfg = store.get("cfg", { provider: "deepseek", base: "", key: "", model: "" });
+
+var drawer = $("#settings"), backdrop = $("#drawer-backdrop");
+function openSettings(open) {
+  drawer.hidden = !open; backdrop.hidden = !open;
+  if (open) {
+    $("#cfg-provider").value = cfg.provider || "custom";
+    $("#cfg-base").value = cfg.base || "";
+    $("#cfg-key").value = cfg.key || "";
+    $("#cfg-model").value = cfg.model || "";
+  }
+}
+$("#btn-settings").addEventListener("click", function () { openSettings(true); });
+backdrop.addEventListener("click", function () { openSettings(false); });
+
+function syncKeyState() {
+  var pill = $("#key-state");
+  if (cfg.key && cfg.base && cfg.model) {
+    pill.textContent = "已连接 · " + cfg.model;
+    pill.className = "pill ok";
+  } else {
+    pill.textContent = "未连接模型 · 本地功能可用";
+    pill.className = "pill";
+  }
+}
+function cfgMsg(msg, bad) {
+  var el = $("#cfg-msg");
+  el.textContent = msg;
+  el.style.color = bad ? "var(--fail-fg)" : "var(--ok-fg)";
+}
+$("#cfg-provider").addEventListener("change", function (e) {
+  var p = PROVIDERS[e.target.value];
+  if (p) { $("#cfg-base").value = p.base; $("#cfg-model").value = p.model; }
+});
+$("#cfg-save").addEventListener("click", function () {
+  cfg = {
+    provider: $("#cfg-provider").value,
+    base: $("#cfg-base").value.trim().replace(/\/$/, ""),
+    key: $("#cfg-key").value.trim(),
+    model: $("#cfg-model").value.trim()
+  };
+  store.set("cfg", cfg); syncKeyState();
+  cfgMsg("已保存到本浏览器。");
+  openSettings(false);
+});
+$("#cfg-clear").addEventListener("click", function () {
+  cfg.key = ""; store.set("cfg", cfg); $("#cfg-key").value = ""; syncKeyState(); cfgMsg("已清除本机保存的 Key。");
+});
+
+async function chat(messages, maxTokens) {
+  if (!cfg.key || !cfg.base || !cfg.model) {
+    var e = new Error("尚未配置模型：点右上角「模型设置」填入 Base URL / Key / 模型名。");
+    e.code = "NO_CFG"; throw e;
+  }
+  var res;
+  try {
+    res = await fetch(cfg.base + "/chat/completions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + cfg.key },
+      body: JSON.stringify({
+        model: cfg.model, messages: messages,
+        temperature: 0.2, stream: false,
+        max_tokens: maxTokens || 2000
+      })
+    });
+  } catch (netErr) {
+    var hint = /Failed to fetch|NetworkError|load failed/i.test(String(netErr))
+      ? "网络或 CORS 拦截：该厂商可能不允许浏览器直接调用，需后续加服务端代理；也请检查 Base URL 与网络。"
+      : netErr.message;
+    throw new Error(hint);
+  }
+  if (!res.ok) {
+    var detail = "";
+    try { detail = (await res.text()).slice(0, 300); } catch (_) {}
+    throw new Error("HTTP " + res.status + "：" + detail);
+  }
+  var data = await res.json();
+  var content = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+  if (!content) throw new Error("返回中没有 choices[0].message.content：" + JSON.stringify(data).slice(0, 200));
+  return content.trim();
+}
+
+$("#cfg-test").addEventListener("click", async function () {
+  $("#cfg-save").click();
+  cfgMsg("测试中……");
+  try {
+    var out = await chat([{ role: "user", content: "只回复两个字：正常" }], 16);
+    cfgMsg("连接成功，模型返回：" + out.slice(0, 20));
+  } catch (e) { cfgMsg(e.message, true); }
+});
+syncKeyState();
+
+/* ============================================================
+ * 优化工作区
+ * ============================================================ */
+var outResult = $("#out-result"), outEdit = $("#out-edit"), outMeta = $("#out-meta");
+function setCandidate(text, meta) {
+  outEdit.value = text;
+  outResult.textContent = text;
+  outResult.classList.remove("empty");
+  outMeta.textContent = meta || "";
+}
+function showOutError(msg) {
+  outResult.classList.remove("empty");
+  outResult.textContent = "优化失败：" + msg;
+  outResult.style.color = "var(--fail-fg)";
+}
+function clearOutError() { outResult.style.color = ""; }
+
+$("#tab-result").addEventListener("click", function () {
+  outResult.textContent = outEdit.value || outResult.textContent;
+  $("#tab-result").classList.add("active"); $("#tab-edit").classList.remove("active");
+  outResult.hidden = false; outEdit.hidden = true;
+});
+$("#tab-edit").addEventListener("click", function () {
+  outEdit.value = outResult.classList.contains("empty") ? "" : outResult.textContent;
+  $("#tab-edit").classList.add("active"); $("#tab-result").classList.remove("active");
+  outEdit.hidden = false; outResult.hidden = true;
+});
+outEdit.addEventListener("input", function () { outResult.textContent = outEdit.value; });
+
+$("#btn-copy-out").addEventListener("click", function () {
+  var text = outEdit.value || "";
+  if (!text) return;
+  var done = function () {
+    var b = $("#btn-copy-out"); var old = b.textContent; b.textContent = "已复制";
+    setTimeout(function () { b.textContent = old; }, 1400);
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, function () { fallbackCopy(text); done(); });
+  else { fallbackCopy(text); done(); }
+});
+function fallbackCopy(t) {
+  var ta = document.createElement("textarea"); ta.value = t; document.body.appendChild(ta);
+  ta.select(); try { document.execCommand("copy"); } catch (e) {} document.body.removeChild(ta);
+}
+$("#btn-to-b").addEventListener("click", function () {
+  if (!outEdit.value) { outMeta.textContent = "还没有候选内容。"; return; }
+  jumpTo("col-output");
+  flashAB("B", "已同步为 B 候选，可在下方运行实测。", false);
+});
+
+var OPT_SYS = "你是严谨的提示词工程编辑。任务：把用户给出的原始提示词改写为结构清晰、可执行、带可失败验收条件的新版本。\n" +
+"硬要求：\n" +
+"1. 保留用户真实意图，不添加原文没有的事实、数据或承诺；信息不足处用【待确认：xxx】占位。\n" +
+"2. 按需要组织为：角色 / 任务 / 输入与上下文 / 硬约束 / 输出格式 / 可失败验收条件。\n" +
+"3. 验收条件必须可观察或可计算（长度、格式、必含/禁含、结构、来源等），不要写“更好”“更专业”这类无法判失败的话。\n" +
+"4. 直接输出优化后的提示词正文，不要解释你改了什么，不要使用代码块包裹整篇。";
+
+$("#btn-optimize").addEventListener("click", async function () {
+  var raw = rawEl.value.trim();
+  if (!raw) { jumpTo("col-input"); rawEl.focus(); return; }
+  var btn = $("#btn-optimize");
+  btn.disabled = true; var old = btn.textContent; btn.textContent = "优化中…";
+  clearOutError(); outMeta.textContent = "调用 " + cfg.model + " …";
+  jumpTo("col-output");
+  var tpl = $("#tpl").value, mode = $("#mode").value;
+  var tplNote = {
+    acceptance: "本次重点：补全可失败验收条件与失败样例。",
+    structured: "本次重点：用角色/任务/上下文/约束/输出格式结构化，不额外扩张验收条目。",
+    concise: "本次重点：删除客套与重复，保留全部硬约束，输出更短的版本。",
+    system: "本次按系统提示词改写：稳定角色、边界、输入输出契约与拒答规则。"
+  }[tpl] || "";
+  var msgs = [
+    { role: "system", content: OPT_SYS },
+    { role: "user", content: "调用方式：" + (mode === "system" ? "作为系统提示词" : "作为用户任务") + "。" + tplNote + "\n\n原始提示词：\n" + raw }
+  ];
+  try {
+    var out = await chat(msgs, 2400);
+    setCandidate(out, "完成 · " + out.length + " 字 · 模型 " + cfg.model);
+  } catch (e) {
+    showOutError(e.message);
+    if (e.code === "NO_CFG") openSettings(true);
+  } finally {
+    btn.disabled = false; btn.textContent = old;
+  }
+});
+
+/* ============================================================
+ * A/B 实测
+ * ============================================================ */
+function buildMessages(prompt, testInput) {
+  var input = (testInput || "").trim();
+  if (input) {
+    return [{ role: "system", content: prompt }, { role: "user", content: input }];
+  }
+  return [{ role: "user", content: prompt }];
+}
+function renderAB(side, text, isErr) {
+  var el = $("#ab-" + side.toLowerCase());
+  el.className = "ab-out " + (isErr ? "err" : "has");
+  el.textContent = text;
+}
+function flashAB(side, msg, isErr) { renderAB(side, msg, !!isErr); }
+
+async function runSide(side) {
+  var prompt = side === "A" ? rawEl.value.trim() : outEdit.value.trim();
+  if (!prompt) {
+    flashAB(side, side === "A" ? "请先在第 1 栏填写原始提示词。" : "B 候选为空，请先优化或在「可编辑」中填写。", true);
+    return;
+  }
+  var btn = $('[data-run="' + side + '"]');
+  btn.disabled = true; var old = btn.textContent; btn.textContent = "…";
+  renderAB(side, "调用中……", false);
+  try {
+    var ans = await chat(buildMessages(prompt, $("#ab-input").value), 1600);
+    lastAB[side] = ans;
+    renderAB(side, ans, false);
+  } catch (e) {
+    lastAB[side] = "";
+    renderAB(side, e.message, true);
+    if (e.code === "NO_CFG") openSettings(true);
+  } finally {
+    btn.disabled = false; btn.textContent = old;
+  }
+}
+$$("[data-run]").forEach(function (b) {
+  b.addEventListener("click", function () { runSide(b.dataset.run); });
+});
+$("#btn-ab-all").addEventListener("click", async function () {
+  var btn = $("#btn-ab-all"); btn.disabled = true;
+  await Promise.allSettled([runSide("A"), runSide("B")]);
+  btn.disabled = false;
+});
+
+/* ---------- 初始化 ---------- */
+updateCount();
+if (!rawEl.value) {
+  // 首屏给一个可直接诊断的短示例，但不自动调用模型
+  rawEl.value = EXAMPLE_RAW; updateCount(); diagnose();
+  setAssertions([
+    { type: "length", param: "80-400" },
+    { type: "must", param: "完成,计划" },
+    { type: "must_not", param: "可能,大概,尽量" }
+  ]);
+}
+</script>
+</body>
+</html>

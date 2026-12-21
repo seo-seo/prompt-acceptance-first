@@ -1,0 +1,19 @@
+# Secrets and local config
+.env
+.env.*
+*.pem
+*.key
+secrets/
+config.local.*
+
+# Dependencies and build output (repo demo is a single static file)
+node_modules/
+dist/
+__pycache__/
+*.pyc
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
