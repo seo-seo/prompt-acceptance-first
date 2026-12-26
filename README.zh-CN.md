@@ -1,7 +1,7 @@
 # prompt-acceptance-first
 
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
-[![Tests: local 79 passed](https://img.shields.io/badge/tests-local%2079%20passed-brightgreen)](tests/selftest.py)
+[![Tests: local 158 passed](https://img.shields.io/badge/tests-local%20158%20passed-brightgreen)](tests/selftest.py)
 
 > 把提示词验收从「感觉更好」变成**可失败的验收条件**、一套**证据分级**口径，
 > 以及一个可以在本地跑的**门禁**——无需注册、无需服务器、不上传 Key。
@@ -57,7 +57,7 @@
 ```
 prompt-acceptance-first/
 ├── demo/index.html            # 零依赖单文件工作台
-├── tests/selftest.py          # 79 项本地回归（Playwright + Chromium）
+├── tests/selftest.py          # 158 项本地回归（Playwright + Chromium）
 ├── docs/checklist.en.md       # 英文护栏清单
 ├── docs/checklist.zh-CN.md     # 中文验收清单
 ├── examples/assertions.json    # 两组断言示例
@@ -83,7 +83,7 @@ python3 tests/selftest.py
 ```
 
 依赖 Playwright for Python 与本机 Chromium（可用环境变量 `CHROMIUM` 指定二进制路径）。
-退出码 0 表示 79 项全部通过。本仓库不依赖 CI；上方徽章记录的是**本地**测试结果，
+退出码 0 表示 158 项全部通过。本仓库不依赖 CI；上方徽章记录的是**本地**测试结果，
 不是持续集成流水线。
 
 ## demo 已包含

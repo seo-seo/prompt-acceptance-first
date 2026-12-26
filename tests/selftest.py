@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""tests/selftest.py —— 工作台回归 + 既有硬指标 + v4/v5 能力测试（仓库内自测）。
+"""tests/selftest.py —— 工作台回归 + 既有硬指标 + v4/v5/v6 能力测试（仓库内自测）。
 
 跑法：python3 tests/selftest.py
 被测对象：仓库根目录 `demo/index.html`（零依赖单文件）。
@@ -12,10 +12,14 @@ v4 新增覆盖：
 - 示例填充、模板变量替换、历史恢复、导入非法 JSON / 合法 JSON
 - 1440/768/390 三宽度无横向溢出；390 控件 ≥44px；抽屉 Esc 关闭 + 焦点归还；明暗 0 报错
 
-v5 新增覆盖（与产品化侧 selftest 同源、路径适配）：
-- 错误状态分类矩阵（401/403/404/429/402·配额/5xx）
-- baseURL 必须 http(s) 协议校验；top_p 上下限拦截；厂商预设填充
-- 存储键均为 ps_ 命名空间；草稿刷新后恢复；导入缺 assertions 数组报错
+v5 新增覆盖：
+- 错误状态分类矩阵；baseURL 协议校验；top_p 上下限；厂商预设填充；ps_ 存储键；草稿恢复；导入缺数组报错
+
+v6-C1 新增覆盖：
+- 七服务商预设表完整性（https、无密钥、id/label/models 齐备）；baseURL 拼接与尾斜杠归一
+- /models 响应解析（标准/缺 data/非数组/models.name/恶意字符串转义不执行/去重）
+- models 错误分类（401/403/404 端点不支持/429/402·配额/5xx）；切换预设不覆盖 Key；自定义不清空
+- 手填自定义模型可保存；/models 成功/401/404/CORS/超时 mock（路由 mock，不付费调用）
 """
 from __future__ import annotations
 
@@ -67,10 +71,7 @@ def main() -> int:
     url = f"http://127.0.0.1:{port}{PAGE_URL}"
 
     with sync_playwright() as p:
-        launch_kwargs = {}
-        if Path(CHROMIUM).is_file():
-            launch_kwargs["executable_path"] = CHROMIUM
-        br = p.chromium.launch(**launch_kwargs)
+        br = p.chromium.launch(executable_path=CHROMIUM)
         ctx = br.new_context(viewport={"width": 1440, "height": 1000})
         pg = ctx.new_page()
         errors = []
@@ -302,6 +303,11 @@ def main() -> int:
         pg.wait_for_timeout(80)
         active = pg.evaluate("() => { const p = window.__studioCfg.activeProfile(); return p ? p.name : null; }")
         check("配置/切换启用", active == "测试配置 B", str(active))
+        # 删除为二次确认：第一次点击进入确认态，第二次点击执行删除
+        pg.click("#cfg-profile-del")
+        pg.wait_for_timeout(60)
+        check("配置/删除进入二次确认态", "再次点击" in pg.inner_text("#cfg-profile-del"),
+              pg.inner_text("#cfg-profile-del"))
         pg.click("#cfg-profile-del")
         pg.wait_for_timeout(100)
         prof = pg.evaluate("() => window.__studioCfg.profiles()")
@@ -358,6 +364,461 @@ def main() -> int:
         pg.select_option("#cfg-provider", "deepseek")
         pg.wait_for_timeout(60)
 
+        # ---------- 8c. v6-C1：Provider 预设包 / 模型列表拉取 ----------
+        pres = pg.evaluate("""() => {
+          const P = window.__studioCfg.PRESETS;
+          const bad = [];
+          for (const [k, v] of Object.entries(P)) {
+            if (v.base !== "" && !/^https:\\/\\/\\S+$/.test(v.base)) bad.push(k + ":base");
+            if (/sk-|Bearer|api[_-]?key/i.test(JSON.stringify(v))) bad.push(k + ":secret");
+            if (!Array.isArray(v.models)) bad.push(k + ":models");
+            if (typeof v.label !== "string" || !v.label) bad.push(k + ":label");
+          }
+          return { keys: Object.keys(P), bad };
+        }""")
+        expected = ["openrouter", "openai", "deepseek", "dashscope", "zhipu", "moonshot", "custom"]
+        check("预设/七个服务商齐备", sorted(pres["keys"]) == sorted(expected), str(pres["keys"]))
+        check("预设/base 均为 https 或空、无密钥", pres["bad"] == [], str(pres["bad"]))
+
+        urls = pg.evaluate("""() => ({
+          join: window.__studioCfg.joinModelsUrl("https://x.com/v1/"),
+          join2: window.__studioCfg.joinModelsUrl("https://x.com/v1"),
+          ok: window.__studioCfg.isValidBaseURL("https://api.x.com/v1"),
+          okHttp: window.__studioCfg.isValidBaseURL("http://localhost:8080/v1"),
+          bad: window.__studioCfg.isValidBaseURL("不是合法地址")
+        })""")
+        check("拼接/尾斜杠归一 + /models",
+              urls["join"] == "https://x.com/v1/models" and urls["join2"] == "https://x.com/v1/models", str(urls))
+        check("校验/baseURL 形态", urls["ok"] and urls["okHttp"] and not urls["bad"], str(urls))
+
+        parsed = pg.evaluate("""() => {
+          const p = window.__studioCfg.parseModelIds;
+          const cases = [
+            {data:[{id:"a"},{id:"b"}]},
+            {},
+            {data:"x"},
+            {models:[{name:"c"}]},
+            {data:[{id:"<script>alert(1)</script>"},123,"plain",{id:"plain"}]},
+            {data:[{id:"x"},{id:"x"}]}
+          ];
+          const r = cases.map(p);
+          return { std:r[0], noData:r[1], nonArr:r[2], models:r[3], malicious:r[4], dup:r[5] };
+        }""")
+        check("解析/标准 data.id", parsed["std"] == ["a", "b"], str(parsed["std"]))
+        check("解析/缺 data 降级空", parsed["noData"] == [], str(parsed["noData"]))
+        check("解析/非数组降级空", parsed["nonArr"] == [], str(parsed["nonArr"]))
+        check("解析/models.name 兼容", parsed["models"] == ["c"], str(parsed["models"]))
+        check("解析/恶意字符串不执行",
+              parsed["malicious"][0] == "<script>alert(1)</script>" and parsed["malicious"][1] == "plain",
+              str(parsed["malicious"]))
+        check("解析/去重", parsed["dup"] == ["x"], str(parsed["dup"]))
+
+        esc = pg.evaluate("""() => {
+          window.__studioCfg.setModelDatalist(["<script>alert(1)</script>"]);
+          const dl = document.getElementById("cfg-model-list");
+          return { html: dl.innerHTML, hasScript: !!dl.querySelector("script"),
+                   list: window.__studioCfg.modelList() };
+        }""")
+        check("解析/datalist 转义无脚本节点",
+              not esc["hasScript"] and "&lt;script&gt;" in esc["html"], esc["html"][:120])
+
+        mc = pg.evaluate("""() => { const c = window.__studioCfg.classifyModelsStatus; return {
+          a401: c(401,'').code, a403: c(403,'').code, a404: c(404,'').code,
+          a429: c(429,'').code, a402: c(402,'').code, quota: c(400,'insufficient_quota').code,
+          a500: c(500,'').code }; }""")
+        check("models分类/401·403=AUTH", mc["a401"] == "AUTH" and mc["a403"] == "AUTH", str(mc))
+        check("models分类/404=NO_MODELS_ENDPOINT", mc["a404"] == "NO_MODELS_ENDPOINT", str(mc))
+        check("models分类/429=RATE_LIMIT", mc["a429"] == "RATE_LIMIT", str(mc))
+        check("models分类/402·配额=QUOTA", mc["a402"] == "QUOTA" and mc["quota"] == "QUOTA", str(mc))
+        check("models分类/5xx=UPSTREAM", mc["a500"] == "UPSTREAM", str(mc))
+
+        if pg.locator("#settings").is_hidden():
+            pg.click("#btn-settings")
+            pg.wait_for_timeout(80)
+        pg.fill("#cfg-key", TEST_KEY)
+        pg.select_option("#cfg-provider", "openrouter")
+        pg.wait_for_timeout(60)
+        check("预设/切换不覆盖 Key", pg.input_value("#cfg-key") == TEST_KEY, pg.input_value("#cfg-key")[:10])
+        check("预设/OpenRouter 填充 base",
+              pg.input_value("#cfg-base") == "https://openrouter.ai/api/v1", pg.input_value("#cfg-base"))
+        pg.select_option("#cfg-provider", "custom")
+        pg.wait_for_timeout(60)
+        check("预设/自定义不清空 Key", pg.input_value("#cfg-key") == TEST_KEY, pg.input_value("#cfg-key")[:10])
+        check("预设/自定义保留已填 base",
+              pg.input_value("#cfg-base") == "https://openrouter.ai/api/v1", pg.input_value("#cfg-base"))
+
+        pg.fill("#cfg-base", "https://api.deepseek.com/v1")
+        pg.fill("#cfg-model", "my-custom-model-xyz")
+        pg.click("#cfg-save")
+        pg.wait_for_timeout(80)
+        prof = pg.evaluate("() => window.__studioCfg.profiles()")
+        check("模型/手填自定义模型可保存",
+              any(p["model"] == "my-custom-model-xyz" for p in prof), str(prof)[:200])
+
+        # /models 拉取：成功 / 401 / 404 / CORS / 超时（路由 mock，不碰真实付费 API）
+        pg.unroute("**/chat/completions**")
+        pg.route("**/models**", lambda r: r.fulfill(status=200, content_type="application/json",
+                 body='{"data":[{"id":"deepseek-chat"},{"id":"deepseek-reasoner"}]}'))
+        pg.fill("#cfg-base", "https://api.deepseek.com/v1")
+        pg.fill("#cfg-model", "")
+        pg.click("#cfg-fetch-models")
+        pg.wait_for_timeout(300)
+        check("models拉取/成功提示数量", "解析到 2" in pg.inner_text("#cfg-msg"), pg.inner_text("#cfg-msg"))
+        ml = pg.evaluate("() => window.__studioCfg.modelList()")
+        check("models拉取/候选入列", ml == ["deepseek-chat", "deepseek-reasoner"], str(ml))
+        check("models拉取/首项回填", pg.input_value("#cfg-model") == "deepseek-chat", pg.input_value("#cfg-model"))
+
+        pg.unroute("**/models**")
+        pg.route("**/models**", lambda r: r.fulfill(status=401, content_type="application/json",
+                 body='{"error":{"message":"invalid token"}}'))
+        pg.click("#cfg-fetch-models")
+        pg.wait_for_timeout(300)
+        m401 = pg.inner_text("#cfg-msg")
+        check("models拉取/401 归类 Key", "Key 无效" in m401, m401)
+
+        pg.unroute("**/models**")
+        pg.route("**/models**", lambda r: r.fulfill(status=404, content_type="application/json", body='{}'))
+        pg.click("#cfg-fetch-models")
+        pg.wait_for_timeout(300)
+        m404 = pg.inner_text("#cfg-msg")
+        check("models拉取/404 端点不支持", "不支持 /models" in m404, m404)
+        check("models拉取/404 不误判 Key", "Key 无效" not in m404, m404)
+
+        pg.unroute("**/models**")
+        pg.route("**/models**", lambda r: r.abort("failed"))
+        pg.click("#cfg-fetch-models")
+        pg.wait_for_timeout(300)
+        mcors = pg.inner_text("#cfg-msg")
+        check("models拉取/abort 归 CORS·网络", ("CORS" in mcors or "网络" in mcors), mcors)
+
+        pg.unroute("**/models**")
+        def _hang(route):
+            pass
+        pg.route("**/models**", _hang)
+        pg.evaluate("() => window.__studioCfg.fetchModels(200)")
+        pg.wait_for_timeout(400)
+        mto = pg.inner_text("#cfg-msg")
+        check("models拉取/超时归类", "超时" in mto, mto)
+        pg.unroute("**/models**")
+
+        # ---------- 8d. v6-C2：批量回归 CSV / 汇总 / 安全导出 ----------
+        # 关闭模型设置抽屉（C1 块结束后仍处于打开状态，backdrop 会拦截批量区点击）
+        pg.keyboard.press("Escape")
+        pg.wait_for_timeout(60)
+        b = pg.evaluate("""() => {
+          const b = window.__studioBatch;
+          return { ok: !!(b && b.MAX_BATCH === 200 && typeof b.parseCsv === "function"
+            && typeof b.buildCsv === "function" && typeof b.summarize === "function") };
+        }""")
+        check("C2/批量钩子齐备", b["ok"], "")
+
+        csv_parse = pg.evaluate("""() => {
+          const b = window.__studioBatch;
+          const csv = 'prompt,expected,assertions\\n"写一封周报, 100字内","参考甲","must:完成"\\n第二行,期望乙,length:80-400\\n';
+          const rows = b.parseCsv(csv);
+          const bom = b.parseCsv("\\uFEFF" + csv);
+          return { rows: rows.length, first0: rows[1][0], bom0: bom[1][0] };
+        }""")
+        check("C2/CSV 引号内逗号保留", csv_parse["rows"] == 3 and "周报" in csv_parse["first0"], str(csv_parse))
+        check("C2/CSV BOM 剥离", csv_parse["bom0"] == csv_parse["first0"], str(csv_parse))
+
+        cases_csv = pg.evaluate("""() => {
+          const b = window.__studioBatch;
+          const csv = 'prompt,expected,assertions,status,evidence\\n' +
+            '"任务甲","参考甲","must:完成,计划; length:-200",PASS,"证据甲"\\n' +
+            '任务乙,参考乙,must:时限,,\\n' +
+            ',,缺提示词,FAIL,\\n';
+          return b.casesFromCsv(csv);
+        }""")
+        check("C2/CSV 合法行入库", len(cases_csv["cases"]) == 2, str(len(cases_csv["cases"])))
+        check("C2/CSV 缺提示词行报错带行号",
+              len(cases_csv["errors"]) == 1 and cases_csv["errors"][0]["row"] == 4, str(cases_csv["errors"]))
+        c0 = cases_csv["cases"][0]
+        check("C2/CSV 断言解析", c0["status"] == "PASS" and len(c0["assertions"]) == 2, str(c0))
+
+        ass = pg.evaluate("""() => window.__studioBatch.parseAssertionCell('must:完成,计划; length:80-400')""")
+        check("C2/断言单元格分号解析", len(ass) == 2 and ass[0]["type"] == "must", str(ass))
+
+        cells = pg.evaluate("""() => {
+          const c = window.__studioBatch.csvCell;
+          return { eq: c('=1+2'), plus: c('+x'), minus: c('-x'), at: c('@x'),
+                   tab: c('\\tTab'), comma: c('a,b'), plain: c('普通') };
+        }""")
+        check("C2/公式注入前缀无害化",
+              cells["eq"].startswith("'=") and cells["plus"].startswith("'+")
+              and cells["minus"].startswith("'-") and cells["at"].startswith("'@")
+              and cells["tab"].startswith("'	"), str(cells))
+        check("C2/CSV 逗号字段加引号", cells["comma"] == '"a,b"', str(cells))
+
+        summary = pg.evaluate("""() => {
+          const b = window.__studioBatch;
+          const cs = [
+            {status:'PASS', elapsedMs:100, tokens:{prompt:10,completion:5}},
+            {status:'FAIL', elapsedMs:200},
+            {status:'UNKNOWN', elapsedMs:0},
+            {status:'NODISCERN', elapsedMs:0},
+            {status:'ERROR', elapsedMs:50}
+          ];
+          return b.summarize(cs);
+        }""")
+        check("C2/汇总计数 PASS/FAIL/UNKNOWN/无区分度/错误",
+              summary["PASS"] == 1 and summary["FAIL"] == 1 and summary["UNKNOWN"] == 1
+              and summary["NODISCERN"] == 1 and summary["ERROR"] == 1 and summary["total"] == 5, str(summary))
+        check("C2/汇总耗时与 tokens 累计", summary["elapsedMs"] == 350 and summary["tokensPrompt"] == 10, str(summary))
+
+        norms = pg.evaluate("""() => ['通过','失败','未知','无区分度','错误',''].map(s => window.__studioBatch.normalizeStatus(s))""")
+        check("C2/状态中文归一", norms == ["PASS","FAIL","UNKNOWN","NODISCERN","ERROR",""], str(norms))
+
+        retry = pg.evaluate("""() => {
+          const r = window.__studioBatch.retryDelay;
+          return { r0: r(429,0,null), r1: r(429,1,null), r2: r(429,2,null),
+                   ra: r(429,0,'3'), ok: r(200,0,null) };
+        }""")
+        check("C2/429 退避策略", retry["r0"] == 1000 and retry["r1"] == 2000 and retry["r2"] is None
+              and retry["ra"] == 3000 and retry["ok"] is None, str(retry))
+
+        # 无 Key 手动闭环：手动加一条 → 录入结果 → 汇总（不触发网络）
+        pg.evaluate("() => { const b = window.__studioBatch; }")
+        pg.click("#btn-batch-add")
+        pg.wait_for_timeout(60)
+        pg.fill("#batch-paste", "")
+        pg.evaluate("""() => {
+          const list = document.getElementById('batch-list');
+          const ta = list.querySelector('textarea[data-k="prompt"]');
+          ta.value = '手动用例：写一封简短邮件'; ta.dispatchEvent(new Event('input', {bubbles:true}));
+          const sel = list.querySelector('select[data-k="status"]');
+          sel.value = 'UNKNOWN'; sel.dispatchEvent(new Event('change', {bubbles:true}));
+        }""")
+        pg.wait_for_timeout(60)
+        man = pg.evaluate("() => window.__studioBatch.cases()")
+        check("C2/手动用例入库并记 UNKNOWN", len(man) >= 1 and man[-1]["status"] == "UNKNOWN", str(man[-1:]))
+        sum_txt = pg.inner_text("#batch-summary")
+        check("C2/手动汇总含 UNKNOWN", "UNKNOWN" in sum_txt, sum_txt)
+
+        # 批量存储序列化不含 key 字段
+        stored = pg.evaluate("() => localStorage.getItem('ps_batchCases')")
+        check("C2/批量存储不含 Key 字段", '"key"' not in stored and "apiKey" not in stored, stored[:120])
+
+        # BYOK 串行批量 mock：清空后导入 3 条；第 1 条成功，第 2 条 429 耗尽，第 3 条 CORS
+        pg.click("#btn-batch-clear")
+        pg.wait_for_timeout(60)
+        batch_csv = "prompt,expected,assertions,status,evidence\n" + \
+            "批量甲,参考甲,must:甲,,\n批量乙,参考乙,must:乙,,\n批量丙,参考丙,must:丙,,\n"
+        pg.fill("#batch-paste", batch_csv)
+        pg.click("#btn-batch-paste")
+        pg.wait_for_timeout(100)
+
+        req_n = {"n": 0}
+        def batch_route(route):
+            req_n["n"] += 1
+            if req_n["n"] == 1:
+                route.fulfill(status=200, content_type="application/json",
+                              body='{"choices":[{"message":{"content":"甲 完成"}}],"usage":{"prompt_tokens":12,"completion_tokens":6}}')
+            elif req_n["n"] <= 4:
+                route.fulfill(status=429, content_type="application/json", body='{"error":{"message":"rate limited"}}')
+            else:
+                route.abort("failed")
+        pg.route("**/chat/completions**", batch_route)
+        pg.click("#btn-batch-run")
+        pg.wait_for_timeout(5200)
+        batch_res = pg.evaluate("() => window.__studioBatch.cases().map(c => ({s:c.status, e:c.errorCode, t:c.tokens}))")
+        check("C2/批量部分失败隔离", batch_res[0]["s"] == "PASS" and batch_res[1]["s"] == "ERROR"
+              and batch_res[2]["s"] == "ERROR", str(batch_res))
+        check("C2/429 记 RATE_LIMIT", batch_res[1]["e"] == "RATE_LIMIT", str(batch_res[1]))
+        check("C2/CORS 记 CORS", batch_res[2]["e"] == "CORS", str(batch_res[2]))
+        check("C2/成功条累计 tokens", batch_res[0]["t"] and batch_res[0]["t"]["prompt"] == 12, str(batch_res[0]))
+
+        # 中止：挂起路由 → 点中止 → 后续标记 ABORTED，已完成保留
+        pg.evaluate("() => { window.__studioBatch.cases().forEach(c => { c.status=''; c.errorCode=''; c.evidence=''; c.tokens=null; }); }")
+        pg.unroute("**/chat/completions**")
+        def hang(route): pass
+        pg.route("**/chat/completions**", hang)
+        pg.click("#btn-batch-run")
+        pg.wait_for_timeout(300)
+        pg.click("#btn-batch-abort")
+        pg.wait_for_timeout(300)
+        abort_det = pg.evaluate("() => window.__studioBatch.cases().map(c => ({s:c.status, e:c.errorCode}))")
+        abort_res = [x["s"] for x in abort_det]
+        check("C2/中止后未执行标记 ABORTED",
+              len(abort_res) >= 1 and all(s in ("ABORTED", "ERROR", "") for s in abort_res)
+              and ("ABORTED" in abort_res or any(x["e"] == "ABORTED" for x in abort_det)), str(abort_det))
+        pg.unroute("**/chat/completions**")
+
+        # 导出 CSV：注入用例被无害化、不含 Key
+        pg.evaluate("""() => {
+          const b = window.__studioBatch;
+          b.cases().forEach(c => { c.prompt = '=SUM(A1)'; c.evidence = '+cmd|/c calc'; });
+        }""")
+        with pg.expect_download() as dl_info:
+            pg.click("#btn-batch-export")
+        dl = dl_info.value
+        dl_path = dl.path()
+        with open(dl_path, "rb") as f:
+            csv_out = f.read().decode("utf-8")
+        check("C2/导出注入单元格加单引号", "'=SUM(A1)" in csv_out and "'+cmd" in csv_out, csv_out[:160])
+        check("C2/导出不含测试 Key", TEST_KEY not in csv_out, "")
+        check("C2/导出含表头列", "prompt,expected,assertions" in csv_out, csv_out[:120])
+
+        # 刷新恢复
+        pg.reload(wait_until="networkidle")
+        restored = pg.evaluate("() => window.__studioBatch.cases().length")
+        check("C2/刷新后批量用例恢复", restored >= 3, str(restored))
+        pg.click("#btn-batch-clear")
+        pg.wait_for_timeout(60)
+        check("C2/清空批量用例", pg.evaluate("() => window.__studioBatch.cases().length") == 0)
+
+        # ---------- 8e. v6-dropdown-fix：配置下拉状态机 ----------
+        # 纯函数：非数组回落、非对象过滤、缺 id 补齐、重复 id 去重
+        norm = pg.evaluate("""() => {
+          const n = window.__studioCfg.normalizeProfiles;
+          return {
+            nonArray: n("x"),
+            mixed: n([
+              { name: "甲", base: "https://a/v1", key: "k", model: "m" },
+              null,
+              { id: "dup", name: "乙", base: "https://b/v1", key: "k", model: "m" },
+              { id: "dup", name: "丙", base: "https://c/v1", key: "k", model: "m" }
+            ])
+          };
+        }""")
+        check("下拉/非数组归一空", len(norm["nonArray"]) == 0, str(norm["nonArray"]))
+        check("下拉/非对象过滤+缺 id 补齐+重复去重",
+              len(norm["mixed"]) == 2 and bool(norm["mixed"][0]["id"]) and norm["mixed"][1]["name"] == "乙",
+              str(norm["mixed"]))
+
+        # 空态：清空持久化后 reload，下拉必须有占位项、删除禁用
+        pg.evaluate("() => { localStorage.removeItem('ps_profiles'); localStorage.removeItem('ps_activeProfile'); }")
+        pg.reload(wait_until="networkidle")
+        pg.click("#btn-settings")
+        pg.wait_for_timeout(100)
+        empty = pg.evaluate("""() => {
+          const s = document.getElementById('cfg-profile');
+          return { n: s.options.length, label: s.options[0].textContent,
+                   del: document.getElementById('cfg-profile-del').disabled };
+        }""")
+        check("下拉/空态占位项可见", empty["n"] == 1 and "暂无已保存" in empty["label"], str(empty))
+        check("下拉/空态删除禁用", empty["del"] is True, str(empty))
+
+        # 悬空 activeId：回退首条，下拉选中与表单内容一致
+        pg.evaluate("""() => {
+          localStorage.setItem('ps_profiles', JSON.stringify(
+            [{ id: 'p1', name: '配置一', provider: 'custom', base: 'https://api.deepseek.com/v1', key: 'sk-x', model: 'm' }]));
+          localStorage.setItem('ps_activeProfile', 'gone-id');
+        }""")
+        pg.reload(wait_until="networkidle")
+        pg.click("#btn-settings")
+        pg.wait_for_timeout(100)
+        orphan = pg.evaluate("""() => ({
+          active: (window.__studioCfg.activeProfile() || {}).id || null,
+          sel: document.getElementById('cfg-profile').value,
+          name: document.getElementById('cfg-name').value
+        })""")
+        check("下拉/悬空 id 回退首条且表单一致",
+              orphan["active"] == "p1" and orphan["sel"] == "p1" and orphan["name"] == "配置一",
+              str(orphan))
+
+        # 新建保存 → 刷新后仍选中并回填
+        pg.fill("#cfg-name", "下拉测试甲")
+        pg.fill("#cfg-base", "https://api.deepseek.com/v1")
+        pg.fill("#cfg-key", TEST_KEY)
+        pg.fill("#cfg-model", "deepseek-chat")
+        pg.click("#cfg-save")
+        pg.wait_for_timeout(100)
+        pg.reload(wait_until="networkidle")
+        pg.click("#btn-settings")
+        pg.wait_for_timeout(100)
+        after = pg.evaluate("""() => ({
+            prof: window.__studioCfg.profiles().map(p => p.name),
+            active: (window.__studioCfg.activeProfile() || {}).name
+        })""")
+        check("下拉/新建持久化并选中", len(after["prof"]) == 1 and after["active"] == "下拉测试甲", str(after))
+
+        # 编辑当前项改名：更新原条目，不重复新增
+        pg.fill("#cfg-name", "下拉测试甲改")
+        pg.click("#cfg-save")
+        pg.wait_for_timeout(80)
+        edit = pg.evaluate("() => window.__studioCfg.profiles().map(p => p.name)")
+        check("下拉/编辑更新不重复", len(edit) == 1 and edit[0] == "下拉测试甲改", str(edit))
+
+        # 重名拦截：不产生脏 option，行内给提示
+        pg.click("#cfg-profile-new")
+        pg.wait_for_timeout(60)
+        pg.fill("#cfg-name", "下拉测试甲改")
+        pg.fill("#cfg-base", "https://api.openai.com/v1")
+        pg.fill("#cfg-key", TEST_KEY)
+        pg.fill("#cfg-model", "gpt-4o-mini")
+        pg.click("#cfg-save")
+        pg.wait_for_timeout(80)
+        dup = pg.evaluate("() => window.__studioCfg.profiles().length")
+        check("下拉/重名不产生脏 option", dup == 1, str(dup))
+        check("下拉/重名行内提示", "同名" in pg.inner_text("#cfg-msg"), pg.inner_text("#cfg-msg"))
+
+        # P3-2：测试连接与保存共用重名校验，同名拦截不落库、不发请求
+        pg.click("#cfg-profile-new")
+        pg.wait_for_timeout(60)
+        pg.fill("#cfg-name", "下拉测试甲改")
+        pg.fill("#cfg-base", "https://api.moonshot.cn/v1")
+        pg.fill("#cfg-key", TEST_KEY)
+        pg.fill("#cfg-model", "moonshot-v1-8k")
+        req_test = {"n": 0}
+        def _count_test(route):
+            req_test["n"] += 1
+            route.fulfill(status=200, content_type="application/json",
+                          body='{"choices":[{"message":{"content":"正常"}}]}')
+        pg.route("**/chat/completions**", _count_test)
+        pg.click("#cfg-test")
+        pg.wait_for_timeout(200)
+        dup_test = pg.evaluate("() => window.__studioCfg.profiles().length")
+        check("测试连接/同名不产生脏配置", dup_test == 1, str(dup_test))
+        check("测试连接/同名行内提示", "同名" in pg.inner_text("#cfg-msg"), pg.inner_text("#cfg-msg"))
+        check("测试连接/拦截后不发请求", req_test["n"] == 0, str(req_test))
+        pg.unroute("**/chat/completions**")
+
+        # 编辑自身同名（未改名）不误拦：切回原配置直接测试连接
+        own_id = pg.evaluate("() => window.__studioCfg.profiles()[0].id")
+        pg.select_option("#cfg-profile", own_id)
+        pg.wait_for_timeout(60)
+        req_own = {"n": 0}
+        def _count_own(route):
+            req_own["n"] += 1
+            route.fulfill(status=200, content_type="application/json",
+                          body='{"choices":[{"message":{"content":"正常"}}]}')
+        pg.route("**/chat/completions**", _count_own)
+        pg.click("#cfg-test")
+        pg.wait_for_timeout(200)
+        check("测试连接/自身同名不误拦", "同名" not in pg.inner_text("#cfg-msg"), pg.inner_text("#cfg-msg"))
+        check("测试连接/自身测试发出请求", req_own["n"] == 1, str(req_own))
+        pg.unroute("**/chat/completions**")
+
+        # P3-1：二次确认态在抽屉关闭/重开后复位，不残留
+        pg.click("#cfg-profile-del")
+        pg.wait_for_timeout(60)
+        check("删除/进入确认态", "再次点击" in pg.inner_text("#cfg-profile-del"),
+              pg.inner_text("#cfg-profile-del"))
+        pg.keyboard.press("Escape")
+        pg.wait_for_timeout(60)
+        pg.click("#btn-settings")
+        pg.wait_for_timeout(80)
+        check("删除/关闭重开后确认态复位", pg.inner_text("#cfg-profile-del") == "删除",
+              pg.inner_text("#cfg-profile-del"))
+
+        # 删除二次确认：首次仅进入确认态；二次点击执行；删最后一项回到空态
+        pg.click("#cfg-profile-del")
+        pg.wait_for_timeout(60)
+        arm = pg.evaluate("() => window.__studioCfg.profiles().length")
+        check("下拉/首次点击仅确认不删除", arm == 1 and "再次点击" in pg.inner_text("#cfg-profile-del"), str(arm))
+        pg.click("#cfg-profile-del")
+        pg.wait_for_timeout(100)
+        last = pg.evaluate("""() => ({
+            n: window.__studioCfg.profiles().length,
+            del: document.getElementById('cfg-profile-del').disabled,
+            label: document.getElementById('cfg-profile').options[0].textContent
+        })""")
+        check("下拉/删最后一项回空态", last["n"] == 0 and last["del"] is True and "暂无已保存" in last["label"],
+              str(last))
+        pg.keyboard.press("Escape")
+        pg.wait_for_timeout(60)
+
         ls_keys = pg.evaluate("() => Object.keys(localStorage)")
         check("隐私/存储键均为 ps_ 命名空间", all(k.startswith("ps_") for k in ls_keys),
               str(ls_keys))
@@ -388,6 +849,26 @@ def main() -> int:
         pg.wait_for_timeout(100)
         var_out = pg.inner_text("#vars-out")
         check("变量/替换结果", "张三" in var_out and "上海" in var_out and "{{name}}" not in var_out, var_out[:120])
+        pg.click("#vars-cancel")
+
+        # 中文变量名：提取、去重、模态填充与替换（Unicode 标识符）
+        cjk = pg.evaluate("() => window.__studioCfg.parseVars('给 {{角色}} 写 {{任务}}，约束 {{字数}}')")
+        check("变量/中文占位提取", cjk == ["角色", "任务", "字数"], str(cjk))
+        dedup = pg.evaluate("() => window.__studioCfg.parseVars('{{角色}} 与 {{角色}} 重复')")
+        check("变量/中文占位去重", dedup == ["角色"], str(dedup))
+        mixed = pg.evaluate("() => window.__studioCfg.parseVars('{{name}} 与 {{产品名}} 混用')")
+        check("变量/中英混排提取", mixed == ["name", "产品名"], str(mixed))
+        pg.fill("#raw", "给 {{角色}} 写一封 {{产品名}} 跟进邮件")
+        pg.click("#btn-fill-vars")
+        pg.wait_for_timeout(100)
+        check("变量/中文占位模态两个", pg.locator("#vars-fields input").count() == 2, "")
+        var_inputs = pg.locator("#vars-fields input")
+        var_inputs.nth(0).fill("客服")
+        var_inputs.nth(1).fill("方案甲")
+        pg.click("#vars-apply")
+        pg.wait_for_timeout(100)
+        cjk_out = pg.inner_text("#vars-out")
+        check("变量/中文占位替换", "客服" in cjk_out and "方案甲" in cjk_out and "{{角色}}" not in cjk_out, cjk_out[:120])
         pg.click("#vars-cancel")
 
         pg.fill("#raw", "任务甲：写周报")

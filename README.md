@@ -1,7 +1,7 @@
 # prompt-acceptance-first
 
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
-[![Tests: local 79 passed](https://img.shields.io/badge/tests-local%2079%20passed-brightgreen)](tests/selftest.py)
+[![Tests: local 158 passed](https://img.shields.io/badge/tests-local%20158%20passed-brightgreen)](tests/selftest.py)
 [![Release: v0.1](https://img.shields.io/badge/release-v0.1-orange)](#)
 
 > Turn prompt acceptance from "this feels better" into **failable acceptance
@@ -95,7 +95,7 @@ python3 tests/selftest.py
 ```
 
 Requires Playwright for Python and a local Chromium (override the binary with the
-`CHROMIUM` env var). Exit code 0 means all 79 checks passed. This repository
+`CHROMIUM` env var). Exit code 0 means all 158 checks passed. This repository
 does not rely on CI; the badge above records a **local** test run, not a
 continuous-integration pipeline.
 
